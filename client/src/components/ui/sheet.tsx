@@ -61,6 +61,8 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
+      // data-pull-ignore: внутри шторки pull-to-refresh не должен перехватывать свайпы
+      data-pull-ignore
       className={cn(sheetVariants({ side }), className)}
       {...props}
     >

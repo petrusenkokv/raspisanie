@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +26,8 @@ import {
   CheckCircle2,
   Dumbbell,
   Send,
+  Minus,
+  Plus,
 } from "lucide-react";
 
 type SettingsResponse = {
@@ -68,7 +69,8 @@ export function PaymentInfoCard({
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const [qrDialog, setQrDialog] = useState<{ name: string; url: string } | null>(null);
-  const [trainerCount, setTrainerCount] = useState<number>(1);
+  // Строка, а не число: на мобильных промежуточное пустое значение поля не должно «съедать» ввод.
+  const [trainerCountInput, setTrainerCountInput] = useState<string>("1");
 
   const { data } = useQuery<SettingsResponse>({
     queryKey: ["/api/schedule/settings"],
@@ -103,7 +105,14 @@ export function PaymentInfoCard({
 
   // Блок оплаты показываем любому ученику (в т.ч. только что зарегистрированному),
   // даже если тренер ещё не указал реквизиты — кнопка «Я оплатил» всегда доступна.
-  const count = Math.max(1, Math.floor(trainerCount) || 1);
+  const MIN_COUNT = 1;
+  const MAX_COUNT = 50;
+  const count = Math.min(
+    MAX_COUNT,
+    Math.max(MIN_COUNT, Math.floor(Number(trainerCountInput)) || MIN_COUNT),
+  );
+  const stepCount = (delta: number) =>
+    setTrainerCountInput(String(Math.min(MAX_COUNT, Math.max(MIN_COUNT, count + delta))));
   const pkg = computeTrainerPackagePrice(tiers, count, {
     individualPriceRub: individualPrice,
     wantsIndividualTraining,
@@ -274,15 +283,46 @@ export function PaymentInfoCard({
               <span className="text-xs text-muted-foreground">Сколько тренировок оплачиваете?</span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <Input
-                type="number"
-                min={1}
-                max={50}
-                value={trainerCount}
-                onChange={(e) => setTrainerCount(Number(e.target.value) || 1)}
-                className="h-8 w-24 text-sm"
-                data-testid="input-trainer-count"
-              />
+              <div
+                className="flex items-center gap-1 rounded-md border bg-white dark:bg-gray-900 p-1"
+                data-pull-ignore
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  onClick={() => stepCount(-1)}
+                  disabled={count <= MIN_COUNT}
+                  aria-label="Меньше тренировок"
+                  data-testid="button-trainer-count-minus"
+                >
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={trainerCountInput}
+                  onChange={(e) => setTrainerCountInput(e.target.value.replace(/[^0-9]/g, ""))}
+                  onBlur={() => setTrainerCountInput(String(count))}
+                  className="h-9 w-14 rounded-md border border-input bg-background text-center text-base tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label="Количество тренировок"
+                  data-testid="input-trainer-count"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  onClick={() => stepCount(1)}
+                  disabled={count >= MAX_COUNT}
+                  aria-label="Больше тренировок"
+                  data-testid="button-trainer-count-plus"
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
               {pkg && (
                 <div className="text-xs min-w-0">
                   <span className="font-medium">{pkg.tierLabel}</span>

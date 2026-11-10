@@ -5,7 +5,7 @@ const MAX_PULL = 110;
 
 const hasOpenOverlay = () =>
   !!document.querySelector(
-    '[data-radix-dialog-overlay][data-state="open"], [data-radix-sheet-overlay][data-state="open"]',
+    '[role="dialog"][data-state="open"], [role="presentation"][data-state="open"]',
   );
 
 const isIgnoredTarget = (target: EventTarget | null) => {
