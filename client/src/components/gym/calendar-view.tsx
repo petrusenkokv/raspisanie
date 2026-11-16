@@ -884,7 +884,7 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
                   {booking.bookingSource && (
                     <BookingSourceBadge source={booking.bookingSource} />
                   )}
-                  <SlotSessionPrice studentIds={[booking.studentId]} inline />
+                  <SlotSessionPrice studentIds={[booking.studentId]} dateStr={timeSlot.date} inline onlyWhenPaid />
                   <BookingPaymentBadges
                     studentId={booking.studentId}
                     dateStr={timeSlot.date}
@@ -975,6 +975,8 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
                 )}
                 <SlotSessionPrice
                   studentIds={Array.from(new Set(familyBookings.map((b) => b.studentId)))}
+                  dateStr={timeSlot.date}
+                  onlyWhenPaid
                 />
                 {userBooking.status === "confirmed" && (
                   <div className="flex items-center gap-2 px-2 py-1.5 bg-green-50 dark:bg-green-900/20 border border-green-200 rounded-md">
@@ -1035,9 +1037,6 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
                 <p className="text-sm text-gray-600 dark:text-gray-400">
                   {studentAvailabilityHint(false)}
                 </p>
-                {bookingStudentIds.length > 0 && (
-                  <SlotSessionPrice studentIds={bookingStudentIds} />
-                )}
                 <MembershipBlockedButton
                   className="w-full"
                   size="sm"

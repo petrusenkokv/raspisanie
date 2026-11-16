@@ -160,11 +160,10 @@ export function DaySlotRow({
   })();
 
   const timeLabel = timeSlot.time.length >= 5 ? timeSlot.time.slice(0, 5) : timeSlot.time;
+  // Цену показываем только у записанных учеников — в пустом слоте она не нужна.
   const priceStudentIds = isTrainer()
     ? allActiveBookings.map((b) => b.studentId)
-    : familyBookings.length > 0
-      ? familyBookings.map((b) => b.studentId)
-      : bookingStudentIds;
+    : familyBookings.map((b) => b.studentId);
 
   const handleBook = (id: string) => {
     onBook(id);
@@ -195,7 +194,7 @@ export function DaySlotRow({
           )}
           <span className="text-xs text-gray-800 dark:text-gray-100 truncate">{summary}</span>
           {!isBlocked && priceStudentIds.length > 0 && (
-            <SlotSessionPrice studentIds={priceStudentIds} inline />
+            <SlotSessionPrice studentIds={priceStudentIds} dateStr={timeSlot.date} inline onlyWhenPaid />
           )}
           {familyBookings.length > 0 && userBooking && (
             <BookingPaymentBadges

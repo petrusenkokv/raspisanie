@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -223,14 +223,6 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
   const status = getSlotStatus();
   const isGuest = !currentUser;
 
-  const slotPriceStudentIds = useMemo(() => {
-    if (!currentUser || isTrainer()) return [] as string[];
-    if (familyBookings.length > 0) {
-      return Array.from(new Set(familyBookings.map((b) => b.studentId)));
-    }
-    if (familyStudentIds.length > 0) return familyStudentIds;
-    return currentUser.id ? [currentUser.id] : [];
-  }, [currentUser, isTrainer, familyBookings, familyStudentIds]);
   const isDirectSelfBooking = currentUser?.role === "student";
   const showSelfMembershipBadge =
     !!currentUser &&
@@ -491,7 +483,7 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
                         {booking.bookingSource && (
                           <BookingSourceBadge source={booking.bookingSource} />
                         )}
-                        <SlotSessionPrice studentIds={[booking.studentId]} inline />
+                        <SlotSessionPrice studentIds={[booking.studentId]} dateStr={timeSlot.date} inline onlyWhenPaid />
                         <BookingPaymentBadges
                           studentId={booking.studentId}
                           dateStr={timeSlot.date}
@@ -586,7 +578,7 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
                         ) : (
                           <ConfirmedBookingHint iconClassName="h-3 w-3" />
                         )}
-                        <SlotSessionPrice studentIds={[booking.studentId]} inline />
+                        <SlotSessionPrice studentIds={[booking.studentId]} dateStr={timeSlot.date} inline onlyWhenPaid />
                         <BookingPaymentBadges
                           studentId={booking.studentId}
                           dateStr={timeSlot.date}
@@ -692,9 +684,6 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
           ) : (
             !isFull && !individualSlotBusy && (
               <>
-                {slotPriceStudentIds.length > 0 && familyBookings.length === 0 && (
-                  <SlotSessionPrice studentIds={slotPriceStudentIds} inline />
-                )}
                 <MembershipBlockedButton
                     onClick={() => onBook(timeSlot.id)}
                     className="h-8 px-4 text-xs sm:text-sm sm:h-9 sm:w-full sm:flex-1 ml-auto sm:ml-0 shrink-0"
