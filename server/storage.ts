@@ -38,6 +38,7 @@ import {
   type PaymentReport,
 } from "@shared/schema";
 import { DEFAULT_PRICING_TIERS, resolveSessionRate, type PricingTier } from "@shared/pricing-tiers";
+import { BOOKING_CANCEL_SOURCE_BLOCK } from "@shared/block-display";
 import type { PushSubscriptionData } from "./push";
 import { computeSessionPrice, missingRequiredDocumentIds } from "@shared/consents-pricing";
 import { resolveBookingSource, type BookingSource } from "@shared/booking-source";
@@ -193,9 +194,9 @@ export interface IStorage {
   ): Promise<{ created: number; skipped: number; conflicts: RecurringIndividualConflictNotice[] }>;
 
   // Slot blocking
-  blockSlot(timeSlotId: string, blocked: boolean, blockNote?: string | null): Promise<{ slot: TimeSlot; cancelledBookings: Booking[] }>;
-  blockDate(date: string, blocked: boolean, blockNote?: string | null): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }>;
-  blockDateRange(startDate: string, endDate: string, blocked: boolean, blockNote?: string | null): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }>;
+  blockSlot(timeSlotId: string, blocked: boolean, blockNote?: string | null): Promise<{ slot: TimeSlot; cancelledBookings: Booking[]; restoredBookings: Booking[] }>;
+  blockDate(date: string, blocked: boolean, blockNote?: string | null): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }>;
+  blockDateRange(startDate: string, endDate: string, blocked: boolean, blockNote?: string | null): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }>;
   getBlockedPeriods(): Promise<BlockedPeriod[]>;
 
   // Trainer schedule settings
@@ -205,7 +206,7 @@ export interface IStorage {
   // Holidays
   getHolidays(): Promise<Holiday[]>;
   addHoliday(date: string, name?: string | null, createdBy?: string | null): Promise<{ holiday: Holiday; cancelledCount: number }>;
-  removeHoliday(id: string): Promise<void>;
+  removeHoliday(id: string): Promise<{ restoredBookings: Booking[] }>;
 
   // Payments — membership (ЧВ/БВ)
   getMembershipPayments(studentId: string): Promise<MembershipPayment[]>;
@@ -283,6 +284,11 @@ export interface IStorage {
 
 function localDateStr(d: Date): string {
   return moscowDateString(d);
+}
+
+/** Дата слота: в MemStorage она хранится строкой, но бывает и Date. */
+function slotDateStr(date: string | Date): string {
+  return typeof date === "string" ? date : localDateStr(date);
 }
 
 function slotHourFromTime(t: string): number {
@@ -1164,6 +1170,7 @@ export class MemStorage implements IStorage {
       attendanceNote: null,
       attendanceMarkedAt: null,
       consumedTrainerPaymentId: null,
+      cancelSource: null,
       createdAt: new Date(),
       confirmedAt: status === "confirmed" ? new Date() : null,
       cancelledAt: null
@@ -1272,6 +1279,8 @@ export class MemStorage implements IStorage {
       status: "cancelled" as const,
       cancelledAt: new Date(),
       consumedTrainerPaymentId: consumedId,
+      // Ручная отмена: сбрасываем отметку блокировки, чтобы запись не восстановилась автоматически.
+      cancelSource: null,
     };
     this.bookings.set(id, cancelledBooking);
     return cancelledBooking;
@@ -2533,6 +2542,7 @@ export class MemStorage implements IStorage {
           attendanceNote: null,
           attendanceMarkedAt: null,
           consumedTrainerPaymentId: null,
+          cancelSource: null,
           createdAt: new Date(),
           confirmedAt: new Date(),
           cancelledAt: null,
@@ -2549,7 +2559,7 @@ export class MemStorage implements IStorage {
     timeSlotId: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slot: TimeSlot; cancelledBookings: Booking[] }> {
+  ): Promise<{ slot: TimeSlot; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     const slot = this.timeSlots.get(timeSlotId);
     if (!slot) throw new Error("Временной слот не найден");
     const updated: TimeSlot = {
@@ -2563,21 +2573,92 @@ export class MemStorage implements IStorage {
     if (blocked) {
       for (const [bid, b] of Array.from(this.bookings.entries())) {
         if (b.timeSlotId === timeSlotId && b.status !== "cancelled") {
-          const c = { ...b, status: "cancelled" as const, cancelledAt: new Date() };
+          const c = {
+            ...b,
+            status: "cancelled" as const,
+            cancelledAt: new Date(),
+            cancelSource: BOOKING_CANCEL_SOURCE_BLOCK,
+          };
           this.bookings.set(bid, c);
           cancelled.push(c);
         }
       }
+      return { slot: updated, cancelledBookings: cancelled, restoredBookings: [] };
     }
-    return { slot: updated, cancelledBookings: cancelled };
+    // Блокировку сняли — возвращаем то, что отменила именно она.
+    return {
+      slot: updated,
+      cancelledBookings: cancelled,
+      restoredBookings: this.restoreBlockCancelledBookings(timeSlotId),
+    };
+  }
+
+  /**
+   * Возвращает записи, отменённые блокировкой расписания (cancel_source = "block").
+   * Ручные отмены ученика/тренера не трогаются.
+   */
+  private restoreBlockCancelledBookings(timeSlotId: string): Booking[] {
+    const current = this.timeSlots.get(timeSlotId);
+    if (!current || current.isBlocked) return [];
+
+    const dateStr = slotDateStr(current.date);
+    const hour = parseInt(String(current.time).slice(0, 2), 10);
+    const slotStartMs = new Date(`${dateStr}T${String(hour).padStart(2, "0")}:00:00+03:00`).getTime();
+    if (Number.isNaN(slotStartMs) || slotStartMs <= Date.now()) return [];
+
+    const candidates = Array.from(this.bookings.values())
+      .filter(
+        (b) =>
+          b.timeSlotId === timeSlotId &&
+          b.status === "cancelled" &&
+          b.cancelSource === BOOKING_CANCEL_SOURCE_BLOCK,
+      )
+      .sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0));
+
+    const restored: Booking[] = [];
+    for (const b of candidates) {
+      const student = this.users.get(b.studentId);
+      if (!student) continue;
+      if (student.sickUntil && dateStr <= student.sickUntil) continue;
+      // То же правило, что при записи: не больше одной тренировки в день.
+      if (this.studentHasActiveBookingOnDate(b.studentId, dateStr)) continue;
+      const confirmed = Array.from(this.bookings.values()).filter(
+        (x) => x.timeSlotId === timeSlotId && x.status === "confirmed",
+      );
+      if (confirmed.length >= (current.maxCapacity ?? 1)) continue;
+      if (this.individualConflictFor(timeSlotId, b.studentId, b.id)) continue;
+
+      const r: Booking = {
+        ...b,
+        status: b.confirmedAt ? "confirmed" : "pending",
+        cancelledAt: null,
+        cancelSource: null,
+      };
+      this.bookings.set(b.id, r);
+      restored.push(r);
+    }
+    return restored;
+  }
+
+  /** Есть ли у ученика активная запись на указанный день. */
+  private studentHasActiveBookingOnDate(studentId: string, dateStr: string): boolean {
+    for (const b of Array.from(this.bookings.values())) {
+      if (b.studentId !== studentId || b.status === "cancelled") continue;
+      const slot = this.timeSlots.get(b.timeSlotId);
+      if (slot && slotDateStr(slot.date) === dateStr) return true;
+    }
+    return false;
   }
 
   // Cancel any non-cancelled bookings on the given slot, returning the cancelled list.
-  private cancelBookingsOnSlot(timeSlotId: string): Booking[] {
+  private cancelBookingsOnSlot(
+    timeSlotId: string,
+    cancelSource: string = BOOKING_CANCEL_SOURCE_BLOCK,
+  ): Booking[] {
     const cancelled: Booking[] = [];
     for (const [bid, b] of Array.from(this.bookings.entries())) {
       if (b.timeSlotId === timeSlotId && b.status !== "cancelled") {
-        const c = { ...b, status: "cancelled" as const, cancelledAt: new Date() };
+        const c = { ...b, status: "cancelled" as const, cancelledAt: new Date(), cancelSource };
         this.bookings.set(bid, c);
         cancelled.push(c);
       }
@@ -2593,7 +2674,8 @@ export class MemStorage implements IStorage {
     );
     if (hasActive) {
       if (slot.isBlocked) return [];
-      const cancelled = this.cancelBookingsOnSlot(slot.id);
+      // Отмена из-за рабочих часов, а не из-за отпуска: не восстанавливать автоматически.
+      const cancelled = this.cancelBookingsOnSlot(slot.id, "template");
       this.timeSlots.set(slot.id, { ...slot, isBlocked: true, blockReason: "template" });
       return cancelled;
     }
@@ -2618,7 +2700,7 @@ export class MemStorage implements IStorage {
     date: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }> {
+  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     // Make sure all hours within current settings exist for this date
     for (let h = this.settings.dayStartHour; h < this.settings.dayEndHour; h++) {
       this.ensureSlot(date, h);
@@ -2627,12 +2709,14 @@ export class MemStorage implements IStorage {
     const slots = Array.from(this.timeSlots.values()).filter(s => s.date === date);
     const updatedSlots: TimeSlot[] = [];
     const cancelled: Booking[] = [];
+    const restored: Booking[] = [];
     for (const s of slots) {
       const r = await this.blockSlot(s.id, blocked, blockNote);
       updatedSlots.push(r.slot);
       cancelled.push(...r.cancelledBookings);
+      restored.push(...r.restoredBookings);
     }
-    return { slots: updatedSlots, cancelledBookings: cancelled };
+    return { slots: updatedSlots, cancelledBookings: cancelled, restoredBookings: restored };
   }
 
   async blockDateRange(
@@ -2640,14 +2724,16 @@ export class MemStorage implements IStorage {
     endDate: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }> {
+  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     const dates = eachDateInRange(startDate, endDate).map(localDateStr);
     const allSlots: TimeSlot[] = [];
     const allCancelled: Booking[] = [];
+    const allRestored: Booking[] = [];
     for (const d of dates) {
       const r = await this.blockDate(d, blocked, blockNote);
       allSlots.push(...r.slots);
       allCancelled.push(...r.cancelledBookings);
+      allRestored.push(...r.restoredBookings);
     }
     if (blocked) {
       const id = randomUUID();
@@ -2664,7 +2750,11 @@ export class MemStorage implements IStorage {
         }
       }
     }
-    return { slots: allSlots, cancelledBookings: allCancelled };
+    return {
+      slots: allSlots,
+      cancelledBookings: allCancelled,
+      restoredBookings: allRestored,
+    };
   }
 
   async getBlockedPeriods(): Promise<BlockedPeriod[]> {
@@ -2864,22 +2954,25 @@ export class MemStorage implements IStorage {
     return { holiday, cancelledCount: cancelled.length };
   }
 
-  async removeHoliday(id: string): Promise<void> {
+  async removeHoliday(id: string): Promise<{ restoredBookings: Booking[] }> {
     const h = this.holidays.get(id);
     if (!h) throw new Error("Праздник не найден");
     this.holidays.delete(id);
     // Re-evaluate slots that day: unblock those that are working per template
     const slots = Array.from(this.timeSlots.values()).filter(s => s.date === h.date);
+    const restoredBookings: Booking[] = [];
     for (const s of slots) {
       if (s.blockReason !== "holiday") continue;
       const hour = parseInt(s.time.slice(0, 2), 10);
       const working = isWorkingHour(this.settings.weeklyTemplate, h.date, hour);
       if (working) {
         this.timeSlots.set(s.id, { ...s, isBlocked: false, blockReason: null, blockNote: null });
+        restoredBookings.push(...this.restoreBlockCancelledBookings(s.id));
       } else {
         this.timeSlots.set(s.id, { ...s, isBlocked: true, blockReason: "template" });
       }
     }
+    return { restoredBookings };
   }
 
   async createBroadcastLog(log: Omit<BroadcastLog, "id" | "sentAt">): Promise<BroadcastLog> {

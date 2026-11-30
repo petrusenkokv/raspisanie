@@ -86,10 +86,18 @@ async function initStorage() {
   const pricingMigration = (storage as any).ensurePricingSchema?.().catch((err: any) => {
     console.error("[storage] Pricing schema ensure failed:", err);
   });
+  // bookings.cancel_source обязателен: SELECT по bookings через drizzle перечисляет
+  // все колонки схемы, и без неё упали бы и чтение расписания, и отмена записей.
+  const cancelSourceMigration = (storage as any).ensureBookingCancelSourceSchema?.()?.catch((err: any) => {
+    console.error("[storage] bookings.cancel_source ensure failed:", err);
+  });
   const startupDeadline = new Promise<void>((resolve) =>
     setTimeout(resolve, 3000),
   );
-  await Promise.race([pricingMigration ?? Promise.resolve(), startupDeadline]);
+  await Promise.race([
+    Promise.all([pricingMigration ?? Promise.resolve(), cancelSourceMigration ?? Promise.resolve()]),
+    startupDeadline,
+  ]);
 
   // Единственный тренер + уникальный индекс. Выполняется всегда (и в production,
   // где seed пропускается), иначе «лишние админы» переживают деплой.

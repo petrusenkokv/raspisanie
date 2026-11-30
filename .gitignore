@@ -35,3 +35,6 @@ deploy-pkg/
 
 # Scripts (not part of build)
 scripts/
+
+# Локальные дампы БД (содержат персональные данные учеников)
+backups/

@@ -677,7 +677,9 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
       setBlockNoteDialogOpen(false);
       toast({
         title: vars.blocked ? "Слот заблокирован" : "Слот открыт",
-        description: vars.blocked && data.cancelledCount > 0 ? `Отменено записей: ${data.cancelledCount}` : undefined,
+        description: vars.blocked && data.cancelledCount > 0 ? `Отменено записей: ${data.cancelledCount}`
+          : !vars.blocked && data.restoredCount > 0 ? `Восстановлено записей: ${data.restoredCount}`
+          : undefined,
       });
       setOpen(false);
     },

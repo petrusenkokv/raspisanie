@@ -210,6 +210,10 @@ export const bookings = pgTable("bookings", {
   attendanceMarkedAt: timestamp("attendance_marked_at"),
   // If attendance consumed a trainer subscription session, link is stored here
   consumedTrainerPaymentId: varchar("consumed_trainer_payment_id"),
+  // Причина отмены: "block" = отменено блокировкой расписания (отпуск/праздники),
+  // такую запись можно автоматически восстановить при снятии блокировки.
+  // null = отменено учеником/тренером вручную — восстановление запрещено.
+  cancelSource: text("cancel_source"),
   createdAt: timestamp("created_at").defaultNow(),
   confirmedAt: timestamp("confirmed_at"),
   cancelledAt: timestamp("cancelled_at"),

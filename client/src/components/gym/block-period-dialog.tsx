@@ -141,7 +141,9 @@ export function BlockPeriodDialog({ open, onOpenChange }: Props) {
         title: vars.blocked ? "Период закрыт" : "Период открыт",
         description: vars.blocked
           ? `Закрыто слотов: ${data.slotsCount}, отменено записей: ${data.cancelledCount}`
-          : `Открыто слотов: ${data.slotsCount}`,
+          : `Открыто слотов: ${data.slotsCount}${
+              data.restoredCount ? `, восстановлено записей: ${data.restoredCount}` : ""
+            }`,
       });
     },
     onError: (e: any) => {
@@ -163,7 +165,9 @@ export function BlockPeriodDialog({ open, onOpenChange }: Props) {
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/blocked-periods"] });
       toast({
         title: "Период удален",
-        description: `Открыто слотов: ${data.slotsCount}`,
+        description: `Открыто слотов: ${data.slotsCount}${
+          data.restoredCount ? `, восстановлено записей: ${data.restoredCount}` : ""
+        }`,
       });
     },
     onError: (e: any) => {

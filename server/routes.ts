@@ -34,7 +34,7 @@ import {
   missingRequiredDocumentIds,
 } from "@shared/consents-pricing";
 import { documentInputSchema, trainerServiceInputSchema } from "@shared/schema";
-import { sanitizeBlockNote } from "@shared/block-display";
+import { sanitizeBlockNote, BOOKING_RESTORED_MESSAGE } from "@shared/block-display";
 import {
   MEMBERSHIP_BOOKING_BLOCK_MESSAGE,
   MEMBERSHIP_CANCEL_BLOCK_MESSAGE,
@@ -2623,6 +2623,22 @@ export async function registerRoutes(
     }
   }
 
+  /**
+   * Блокировку сняли — сообщаем ученикам, что их запись вернулась.
+   * Записи восстанавливает storage (cancel_source = "block").
+   */
+  async function notifyRestored(restored: Array<{ studentId: string; id: string }>) {
+    for (const b of restored) {
+      await storage.createNotification({
+        userId: b.studentId,
+        type: "booking_confirmed",
+        title: "Запись восстановлена",
+        message: BOOKING_RESTORED_MESSAGE,
+        relatedBookingId: b.id,
+      });
+    }
+  }
+
   app.patch("/api/trainer/time-slots/:id/capacity", async (req, res) => {
     try {
       const { id } = req.params;
@@ -2650,10 +2666,16 @@ export async function registerRoutes(
           result.cancelledBookings,
           `Тренер заблокировал это время. Запишитесь на другое.${reason}`,
         );
+      } else {
+        await notifyRestored(result.restoredBookings);
       }
       broadcast({ type: "schedule_update" });
       broadcast({ type: "notification_update" });
-      res.json({ slot: result.slot, cancelledCount: result.cancelledBookings.length });
+      res.json({
+        slot: result.slot,
+        cancelledCount: result.cancelledBookings.length,
+        restoredCount: result.restoredBookings.length,
+      });
     } catch (error: any) {
       res.status(500).json({ message: error?.message || "Не удалось изменить слот" });
     }
@@ -2685,10 +2707,16 @@ export async function registerRoutes(
           result.cancelledBookings,
           `Тренер закрыл этот день. Запишитесь на другой.${reason}`,
         );
+      } else {
+        await notifyRestored(result.restoredBookings);
       }
       broadcast({ type: "schedule_update" });
       broadcast({ type: "notification_update" });
-      res.json({ slotsCount: result.slots.length, cancelledCount: result.cancelledBookings.length });
+      res.json({
+        slotsCount: result.slots.length,
+        cancelledCount: result.cancelledBookings.length,
+        restoredCount: result.restoredBookings.length,
+      });
     } catch (error: any) {
       res.status(500).json({ message: error?.message || "Не удалось изменить день" });
     }
@@ -2709,10 +2737,16 @@ export async function registerRoutes(
           result.cancelledBookings,
           `Тренер закрыл этот период. Запишитесь на другие даты.${reason}`,
         );
+      } else {
+        await notifyRestored(result.restoredBookings);
       }
       broadcast({ type: "schedule_update" });
       broadcast({ type: "notification_update" });
-      res.json({ slotsCount: result.slots.length, cancelledCount: result.cancelledBookings.length });
+      res.json({
+        slotsCount: result.slots.length,
+        cancelledCount: result.cancelledBookings.length,
+        restoredCount: result.restoredBookings.length,
+      });
     } catch (error: any) {
       res.status(500).json({ message: error?.message || "Не удалось изменить период" });
     }
@@ -3108,8 +3142,11 @@ export async function registerRoutes(
   app.delete("/api/trainer/holidays/:id", async (req, res) => {
     try {
       const { id } = req.params;
-      await storage.removeHoliday(id);
-      res.json({ success: true });
+      const result = await storage.removeHoliday(id);
+      await notifyRestored(result.restoredBookings);
+      broadcast({ type: "schedule_update" });
+      broadcast({ type: "notification_update" });
+      res.json({ success: true, restoredCount: result.restoredBookings.length });
     } catch (error: any) {
       res.status(400).json({ message: error?.message || "Не удалось удалить праздник" });
     }

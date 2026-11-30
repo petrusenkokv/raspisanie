@@ -105,7 +105,9 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
         title: vars.blocked ? "Слот заблокирован" : "Слот открыт",
         description: vars.blocked && data.cancelledCount > 0
           ? `Отменено записей: ${data.cancelledCount}`
-          : undefined,
+          : !vars.blocked && data.restoredCount > 0
+            ? `Восстановлено записей: ${data.restoredCount}`
+            : undefined,
       });
     },
     onError: (e: any) => toast({ title: "Ошибка", description: e?.message, variant: "destructive" }),

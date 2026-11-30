@@ -104,6 +104,7 @@ import {
   parsePricingTiers,
   serializePricingTiers,
 } from "@shared/pricing-tiers";
+import { BOOKING_CANCEL_SOURCE_BLOCK } from "@shared/block-display";
 import type { TrainerPaymentPrice } from "./storage";
 
 /** Разбор списка QR-кодов зала из JSON-строки настроек. */
@@ -245,6 +246,7 @@ export class DbStorage implements IStorage {
   private broadcastLogs: Map<string, BroadcastLog> = new Map();
   private recurringExceptionsSchemaReady = false;
   private blockedPeriodsSchemaReady = false;
+  private bookingCancelSourceSchemaReady = false;
   private servicesDocsSchemaReady = false;
   private sickPeriodsSchemaReady = false;
   private pushSubscriptionsSchemaReady = false;
@@ -323,6 +325,23 @@ export class DbStorage implements IStorage {
         )
       `);
       this.blockedPeriodsSchemaReady = true;
+    } catch {
+      // ignore schema race/fallback issues
+    }
+  }
+
+  /**
+   * bookings.cancel_source — отметка «отменено блокировкой расписания».
+   * Нужна, чтобы при снятии блокировки вернуть только те записи, которые
+   * отменила блокировка, и не трогать отменённые учеником или тренером.
+   */
+  private async ensureBookingCancelSourceSchema(): Promise<void> {
+    if (this.bookingCancelSourceSchemaReady) return;
+    try {
+      await db.execute(drizzleSql`
+        ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_source text
+      `);
+      this.bookingCancelSourceSchemaReady = true;
     } catch {
       // ignore schema race/fallback issues
     }
@@ -535,6 +554,8 @@ export class DbStorage implements IStorage {
     try {
       await db.execute(drizzleSql`ALTER TABLE users ADD COLUMN IF NOT EXISTS legal_representative_confirmed boolean NOT NULL DEFAULT false`);
     } catch { /* ignore */ }
+    // Отметка «отменено блокировкой» — нужна для авто-восстановления записей.
+    await this.ensureBookingCancelSourceSchema();
     try {
       await db.execute(drizzleSql`
         CREATE TABLE IF NOT EXISTS parent_children (
@@ -1627,7 +1648,8 @@ export class DbStorage implements IStorage {
     if (booking.consumedTrainerPaymentId) {
       await this.refundTrainerSession(booking.consumedTrainerPaymentId);
     }
-    return this.updateBooking(id, { status: "cancelled", cancelledAt: new Date(), consumedTrainerPaymentId: null });
+    // Ручная отмена: сбрасываем отметку блокировки, чтобы запись не восстановилась автоматически.
+    return this.updateBooking(id, { status: "cancelled", cancelledAt: new Date(), consumedTrainerPaymentId: null, cancelSource: null });
   }
 
   async rescheduleBooking(bookingId: string, newTimeSlotId: string, byRole: "trainer" | "student"): Promise<Booking> {
@@ -2498,7 +2520,7 @@ export class DbStorage implements IStorage {
     timeSlotId: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slot: TimeSlot; cancelledBookings: Booking[] }> {
+  ): Promise<{ slot: TimeSlot; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     const slot = await this.getTimeSlotById(timeSlotId);
     if (!slot) throw new Error("Временной слот не найден");
     const updated = await this.updateTimeSlot(timeSlotId, {
@@ -2512,20 +2534,100 @@ export class DbStorage implements IStorage {
         and(eq(bookings.timeSlotId, timeSlotId), ne(bookings.status, "cancelled"))
       );
       for (const b of activeBookings) {
-        const c = await this.updateBooking(b.id, { status: "cancelled", cancelledAt: new Date() });
+        const c = await this.updateBooking(b.id, {
+          status: "cancelled",
+          cancelledAt: new Date(),
+          cancelSource: BOOKING_CANCEL_SOURCE_BLOCK,
+        });
         cancelled.push(c);
       }
+      return { slot: updated, cancelledBookings: cancelled, restoredBookings: [] };
     }
-    return { slot: updated, cancelledBookings: cancelled };
+    // Блокировку сняли — возвращаем то, что отменила именно она.
+    const restored = await this.restoreBlockCancelledBookings(timeSlotId);
+    return { slot: updated, cancelledBookings: cancelled, restoredBookings: restored };
   }
 
-  private async cancelBookingsOnSlot(timeSlotId: string): Promise<Booking[]> {
+  /**
+   * Возвращает записи, отменённые блокировкой расписания (cancel_source = "block").
+   * Ручные отмены ученика/тренера не трогаются.
+   * Запись не восстанавливается, если слот снова закрыт или уже прошёл,
+   * ученик на больничном, у него есть другая запись на этот день,
+   * слот заполнен или ему мешает индивидуальная тренировка.
+   */
+  private async restoreBlockCancelledBookings(timeSlotId: string): Promise<Booking[]> {
+    await this.ensureBookingCancelSourceSchema();
+    const current = await this.getTimeSlotById(timeSlotId);
+    if (!current || current.isBlocked) return [];
+
+    const dateStr =
+      typeof current.date === "object" ? localDateStr(current.date as Date) : String(current.date);
+    const hour = slotHourFromTime(current.time);
+    const slotStartMs = new Date(`${dateStr}T${String(hour).padStart(2, "0")}:00:00+03:00`).getTime();
+    if (Number.isNaN(slotStartMs) || slotStartMs <= Date.now()) return [];
+
+    const rows = await db.select().from(bookings).where(
+      and(
+        eq(bookings.timeSlotId, timeSlotId),
+        eq(bookings.status, "cancelled"),
+        eq(bookings.cancelSource, BOOKING_CANCEL_SOURCE_BLOCK),
+      ),
+    ).orderBy(asc(bookings.createdAt));
+
+    const restored: Booking[] = [];
+    for (const b of rows) {
+      const student = await this.getUser(b.studentId);
+      if (!student) continue;
+      if (student.sickUntil && dateStr <= student.sickUntil) continue;
+      // То же правило, что при записи: не больше одной тренировки в день.
+      if (await this.studentHasActiveBookingOnDate(b.studentId, dateStr)) continue;
+      const confirmed = await db.select().from(bookings).where(
+        and(eq(bookings.timeSlotId, timeSlotId), eq(bookings.status, "confirmed")),
+      );
+      if (confirmed.length >= (current.maxCapacity ?? 1)) continue;
+      if (await this.findIndividualSlotConflict(timeSlotId, b.studentId, b.id)) continue;
+
+      const r = await this.updateBooking(b.id, {
+        status: b.confirmedAt ? "confirmed" : "pending",
+        cancelledAt: null,
+        cancelSource: null,
+      });
+      restored.push(r);
+    }
+    return restored;
+  }
+
+  /** Есть ли у ученика активная запись на указанный день (другая слот-запись). */
+  private async studentHasActiveBookingOnDate(studentId: string, dateStr: string): Promise<boolean> {
+    const rows = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .innerJoin(timeSlots, eq(bookings.timeSlotId, timeSlots.id))
+      .where(
+        and(
+          eq(bookings.studentId, studentId),
+          eq(timeSlots.date, dateStr),
+          ne(bookings.status, "cancelled"),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  private async cancelBookingsOnSlot(
+    timeSlotId: string,
+    cancelSource: string = BOOKING_CANCEL_SOURCE_BLOCK,
+  ): Promise<Booking[]> {
     const activeBookings = await db.select().from(bookings).where(
       and(eq(bookings.timeSlotId, timeSlotId), ne(bookings.status, "cancelled"))
     );
     const cancelled: Booking[] = [];
     for (const b of activeBookings) {
-      const c = await this.updateBooking(b.id, { status: "cancelled", cancelledAt: new Date() });
+      const c = await this.updateBooking(b.id, {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelSource,
+      });
       cancelled.push(c);
     }
     return cancelled;
@@ -2540,7 +2642,8 @@ export class DbStorage implements IStorage {
     );
     if (hasActive.length > 0) {
       if (slot.isBlocked) return [];
-      const cancelled = await this.cancelBookingsOnSlot(slot.id);
+      // Отмена из-за рабочих часов, а не из-за отпуска: не восстанавливать автоматически.
+      const cancelled = await this.cancelBookingsOnSlot(slot.id, "template");
       await db.update(timeSlots).set({ isBlocked: true, blockReason: "template" }).where(eq(timeSlots.id, slot.id));
       return cancelled;
     }
@@ -2559,7 +2662,7 @@ export class DbStorage implements IStorage {
     date: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }> {
+  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     const settings = await this.loadSettings();
     for (let h = settings.dayStartHour; h < settings.dayEndHour; h++) {
       await this.ensureSlot(date, h, settings);
@@ -2567,12 +2670,14 @@ export class DbStorage implements IStorage {
     const daySlots = await db.select().from(timeSlots).where(eq(timeSlots.date, date));
     const allSlots: TimeSlot[] = [];
     const allCancelled: Booking[] = [];
+    const allRestored: Booking[] = [];
     for (const s of daySlots) {
       const r = await this.blockSlot(s.id, blocked, blockNote);
       allSlots.push(r.slot);
       allCancelled.push(...r.cancelledBookings);
+      allRestored.push(...r.restoredBookings);
     }
-    return { slots: allSlots, cancelledBookings: allCancelled };
+    return { slots: allSlots, cancelledBookings: allCancelled, restoredBookings: allRestored };
   }
 
   async blockDateRange(
@@ -2580,15 +2685,18 @@ export class DbStorage implements IStorage {
     endDate: string,
     blocked: boolean,
     blockNote?: string | null,
-  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[] }> {
+  ): Promise<{ slots: TimeSlot[]; cancelledBookings: Booking[]; restoredBookings: Booking[] }> {
     await this.ensureBlockedPeriodsSchema();
+    await this.ensureBookingCancelSourceSchema();
     const dates = eachDateInRange(startDate, endDate).map(localDateStr);
     const allSlots: TimeSlot[] = [];
     const allCancelled: Booking[] = [];
+    const allRestored: Booking[] = [];
     for (const d of dates) {
       const r = await this.blockDate(d, blocked, blockNote);
       allSlots.push(...r.slots);
       allCancelled.push(...r.cancelledBookings);
+      allRestored.push(...r.restoredBookings);
     }
     if (blocked) {
       await db.insert(blockedPeriods).values({ startDate, endDate });
@@ -2597,7 +2705,11 @@ export class DbStorage implements IStorage {
         and(eq(blockedPeriods.startDate, startDate), eq(blockedPeriods.endDate, endDate)),
       );
     }
-    return { slots: allSlots, cancelledBookings: allCancelled };
+    return {
+      slots: allSlots,
+      cancelledBookings: allCancelled,
+      restoredBookings: allRestored,
+    };
   }
 
   async getBlockedPeriods(): Promise<BlockedPeriod[]> {
@@ -2785,19 +2897,22 @@ export class DbStorage implements IStorage {
     return { holiday, cancelledCount };
   }
 
-  async removeHoliday(id: string): Promise<void> {
+  async removeHoliday(id: string): Promise<{ restoredBookings: Booking[] }> {
     const rows = await db.select().from(holidays).where(eq(holidays.id, id));
     if (!rows[0]) throw new Error("Праздник не найден");
     const h = rows[0];
     await db.delete(holidays).where(eq(holidays.id, id));
     const settings = await this.loadSettings();
     const daySlots = await db.select().from(timeSlots).where(eq(timeSlots.date, h.date));
+    const restoredBookings: Booking[] = [];
     for (const s of daySlots) {
       if (s.blockReason !== "holiday") continue;
       const hour = parseInt(normalizeTime(s.time).slice(0, 2), 10);
       const working = isWorkingHour(settings.weeklyTemplate, h.date, hour);
       await db.update(timeSlots).set({ isBlocked: !working, blockReason: working ? null : "template", blockNote: working ? null : undefined }).where(eq(timeSlots.id, s.id));
+      if (working) restoredBookings.push(...await this.restoreBlockCancelledBookings(s.id));
     }
+    return { restoredBookings };
   }
 
   // ======================== PAYMENTS — MEMBERSHIP ========================
