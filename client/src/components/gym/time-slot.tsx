@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -132,9 +132,18 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
   });
 
   const attendanceMutation = useMutation({
-    mutationFn: async ({ bookingId, status }: { bookingId: string; status: AttendanceStatus | null }) => {
+    mutationFn: async ({
+      bookingId,
+      status,
+      note,
+    }: {
+      bookingId: string;
+      status: AttendanceStatus | null;
+      note?: string | null;
+    }) => {
       const r = await apiRequest("PATCH", `/api/trainer/bookings/${bookingId}/attendance`, {
         status,
+        note: status ? (note ?? null) : null,
       });
       return r.json();
     },
@@ -424,7 +433,7 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
             // Trainer view — show each student with cancel button
             <div className="space-y-1 sm:space-y-2">
               {allActiveBookings.map((booking) => {
-                const att = (booking as any).attendanceStatus as AttendanceStatus | null | undefined;
+                const att = booking.attendanceStatus as AttendanceStatus | null;
                 const showAttendance = slotStarted && booking.status === "confirmed";
                 return (
                   <div
@@ -450,32 +459,23 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
                             болен
                           </Badge>
                         )}
-                        {att && att !== "attended" ? (
-                          // Старые отметки «Опоздал/Уваж./Прогул» — показываем как есть (без кнопок)
+                        {!showAttendance && att ? (
+                          // Отметка есть, а занятие ещё в будущем (например, автоотметка «Уваж.»
+                          // с больничного) — только показываем, менять рано.
                           <AttendanceBadge status={att} />
-                        ) : att === "attended" ? (
-                          <AttendanceToggleBadge
-                            active
-                            onClick={() =>
-                              attendanceMutation.mutate({
-                                bookingId: booking.id,
-                                status: null,
-                              })
-                            }
-                            disabled={attendanceMutation.isPending}
-                            testId={`button-attend-off-${booking.id}`}
-                          />
-                        ) : booking.status === "confirmed" && showAttendance ? (
-                          <AttendanceToggleBadge
-                            active={false}
-                            onClick={() =>
-                              attendanceMutation.mutate({
-                                bookingId: booking.id,
-                                status: "attended",
-                              })
-                            }
+                        ) : showAttendance ? (
+                          <AttendanceStatusPicker
+                            current={att}
+                            note={booking.attendanceNote}
                             disabled={attendanceMutation.isPending}
                             testId={`button-attend-${booking.id}`}
+                            onMark={(status, note) =>
+                              attendanceMutation.mutate({
+                                bookingId: booking.id,
+                                status,
+                                note,
+                              })
+                            }
                           />
                         ) : booking.status === "pending" ? (
                           <Badge variant="secondary" className="text-xs shrink-0">
@@ -807,34 +807,127 @@ function AttendanceBadge({ status }: { status: AttendanceStatus }) {
     </span>
   );
 }
+// Бейдж-меню посещаемости рядом с именем ученика:
+// «Отметить» (если ещё не отмечено) или текущий статус. Клик открывает выбор
+// Пришёл / Опоздал / Уваж. причина / Прогул + примечание.
+const ATTENDANCE_PICKER_ORDER: AttendanceStatus[] = ["attended", "late", "excused", "no_show"];
 
-// Кликабельный бейдж «Пришёл» рядом с именем ученика:
-// контурный — ещё не отмечен, зелёный — отмечен. Повторный клик снимает отметку.
-function AttendanceToggleBadge({
-  active,
-  onClick,
+function AttendanceStatusPicker({
+  current,
+  note,
   disabled,
   testId,
+  onMark,
 }: {
-  active: boolean;
-  onClick: () => void;
+  current: AttendanceStatus | null;
+  note: string | null | undefined;
   disabled?: boolean;
   testId?: string;
+  onMark: (status: AttendanceStatus | null, note?: string | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(note ?? "");
+
+  // Подтягиваем внешнее значение, пока меню закрыто (например, пришёл update расписания).
+  useEffect(() => {
+    if (!open) setNoteDraft(note ?? "");
+  }, [note, open]);
+
+  const openChange = (next: boolean) => {
+    if (next) setNoteDraft(note ?? "");
+    setOpen(next);
+  };
+
+  const label = current ? ATTENDANCE_BADGE[current].label : "Отметить";
+
+  const pick = (status: AttendanceStatus | null) => {
+    onMark(status, status ? noteDraft.trim() || null : null);
+    setOpen(false);
+  };
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      data-testid={testId}
-      title={active ? "Снять отметку «Пришёл»" : "Отметить «Пришёл»"}
-      className={`text-[10px] font-medium px-1.5 py-0.5 rounded border shrink-0 transition disabled:opacity-50 ${
-        active
-          ? "bg-green-600 text-white border-green-600"
-          : "text-yellow-700 border-yellow-300 hover:bg-yellow-50 dark:text-yellow-300 dark:border-yellow-800 dark:hover:bg-yellow-900/30"
-      }`}
-    >
-      Пришёл
-    </button>
+    <Popover open={open} onOpenChange={openChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          data-testid={testId}
+          title={
+            current
+              ? `Отметка: ${label}. Нажмите, чтобы изменить или снять`
+              : "Отметить посещение"
+          }
+          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border shrink-0 transition disabled:opacity-50 ${
+            current
+              ? ATTENDANCE_BADGE[current].className
+              : "text-yellow-700 border-yellow-300 hover:bg-yellow-50 dark:text-yellow-300 dark:border-yellow-800 dark:hover:bg-yellow-900/30"
+          }`}
+        >
+          {label}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-60 p-2 space-y-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Посещаемость</p>
+        <div className="grid grid-cols-2 gap-1">
+          {ATTENDANCE_PICKER_ORDER.map((status) => {
+            const isActive = current === status;
+            return (
+              <button
+                key={status}
+                type="button"
+                disabled={disabled}
+                data-testid={`${testId}-${status}`}
+                onClick={() => pick(status)}
+                className={`text-xs font-medium px-2 py-1 rounded border transition disabled:opacity-50 ${
+                  ATTENDANCE_BADGE[status].className
+                } ${isActive ? "ring-2 ring-offset-1 ring-gray-400" : "opacity-80 hover:opacity-100"}`}
+              >
+                {ATTENDANCE_BADGE[status].label}
+              </button>
+            );
+          })}
+        </div>
+        <Input
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          placeholder="Примечание (причина, диагноз)"
+          maxLength={500}
+          className="h-8 text-xs"
+          data-testid={`${testId}-note`}
+        />
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 flex-1 text-xs"
+            disabled={disabled || !current}
+            onClick={() => current && pick(current)}
+          >
+            Сохранить
+          </Button>
+          {current && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+              disabled={disabled}
+              data-testid={`${testId}-clear`}
+              onClick={() => pick(null)}
+            >
+              Снять
+            </Button>
+          )}
+        </div>
+        <p className="text-[10px] text-gray-400 leading-tight">
+          «Пришёл» и «Опоздал» списывают занятие абонемента, «Уваж.» и «Прогул» — нет.
+        </p>
+      </PopoverContent>
+    </Popover>
   );
 }
