@@ -15,6 +15,7 @@ import {
   LogOut,
   Clock,
   Dumbbell,
+  ClipboardCheck,
 } from "lucide-react";
 import { useGymStore, type ViewType } from "@/store/gym-store";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NotificationsPopover } from "@/components/gym/notifications-popover";
 import { cn } from "@/lib/utils";
+import { apiRequest } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
 import type { User } from "@shared/schema";
 
 const VIEW_LABELS: Record<ViewType, string> = {
@@ -87,6 +90,8 @@ type HeaderToolbarProps = {
   onLogin: () => void;
   onRegister: () => void;
   onLogout: () => void;
+  onUnmarkedOpen: () => void;
+  unmarkedCount: number;
 };
 
 function HeaderToolbar({
@@ -104,6 +109,8 @@ function HeaderToolbar({
   onLogin,
   onRegister,
   onLogout,
+  onUnmarkedOpen,
+  unmarkedCount,
 }: HeaderToolbarProps) {
   return (
     <>
@@ -134,6 +141,31 @@ function HeaderToolbar({
               <ToolButton onClick={onSettingsOpen} testId="button-schedule-settings" title="Настройки">
                 <Settings className="h-4 w-4 mr-1.5" />
                 <span className="hidden sm:inline">Настройки</span>
+              </ToolButton>
+              <ToolButton
+                onClick={onUnmarkedOpen}
+                testId="button-unmarked-bookings"
+                title={
+                  unmarkedCount > 0
+                    ? `Не отмечено тренировок: ${unmarkedCount}`
+                    : "Все прошедшие тренировки отмечены"
+                }
+              >
+                <ClipboardCheck
+                  className={cn(
+                    "h-4 w-4",
+                    unmarkedCount > 0 ? "mr-1.5 text-amber-600" : "mr-1.5 text-gray-400",
+                  )}
+                />
+                <span className="hidden sm:inline">Отметки</span>
+                {unmarkedCount > 0 && (
+                  <span
+                    className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold leading-4 text-white tabular-nums"
+                    data-testid="badge-unmarked-count"
+                  >
+                    {unmarkedCount}
+                  </span>
+                )}
               </ToolButton>
             </>
           )}
@@ -211,6 +243,7 @@ export interface CalendarHeaderProps {
   onProfileOpen: () => void;
   onParentChildrenOpen?: () => void;
   onChangePasswordOpen: () => void;
+  onUnmarkedOpen: () => void;
   isParent?: boolean;
   onLogin: () => void;
   onRegister: () => void;
@@ -227,6 +260,7 @@ export function CalendarHeader({
   onProfileOpen,
   onParentChildrenOpen,
   onChangePasswordOpen,
+  onUnmarkedOpen,
   isParent = false,
   onLogin,
   onRegister,
@@ -310,6 +344,18 @@ export function CalendarHeader({
 
   const trainer = isTrainer();
 
+  // Счётчик пропущенных отметок: тот же ключ кэша, что у диалога «Отметки».
+  const { data: unmarkedList = [] } = useQuery<unknown[]>({
+    queryKey: ["/api/trainer/unmarked-bookings"],
+    queryFn: async () => {
+      const r = await apiRequest("GET", "/api/trainer/unmarked-bookings");
+      return r.json();
+    },
+    enabled: trainer && isAuthenticated,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
   const toolbarProps: HeaderToolbarProps = {
     trainer,
     isAuthenticated,
@@ -325,6 +371,8 @@ export function CalendarHeader({
     onLogin,
     onRegister,
     onLogout,
+    onUnmarkedOpen,
+    unmarkedCount: unmarkedList.length,
   };
 
   return (

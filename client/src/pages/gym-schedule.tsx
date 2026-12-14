@@ -47,6 +47,11 @@ const BroadcastDialog = lazy(() =>
 const RecurringBookingsDialog = lazy(() =>
   import("@/components/gym/recurring-bookings-dialog").then((m) => ({ default: m.RecurringBookingsDialog })),
 );
+const UnmarkedBookingsDialog = lazy(() =>
+  import("@/components/gym/unmarked-bookings-dialog").then((m) => ({
+    default: m.UnmarkedBookingsDialog,
+  })),
+);
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Loader2, MessageSquare } from "lucide-react";
@@ -79,6 +84,7 @@ export function GymSchedulePage() {
   const [parentChildrenOpen, setParentChildrenOpen] = useState(false);
   const [parentBookOpen, setParentBookOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
+  const [unmarkedOpen, setUnmarkedOpen] = useState(false);
   const [parentBookSlotId, setParentBookSlotId] = useState<string | null>(null);
   const [parentBookedStudentIds, setParentBookedStudentIds] = useState<string[]>([]);
   const [individualWarningOpen, setIndividualWarningOpen] = useState(false);
@@ -89,6 +95,7 @@ export function GymSchedulePage() {
   const settingsMounted = useLazyMount(settingsOpen);
   const broadcastMounted = useLazyMount(broadcastOpen);
   const recurringMounted = useLazyMount(recurringOpen);
+  const unmarkedMounted = useLazyMount(unmarkedOpen);
   const authModalMounted = useLazyMount(authModalOpen);
   const studentsPanelMounted = useLazyMount(studentsPanelOpen);
   const bookDialogMounted = useLazyMount(trainerBookDialogOpen);
@@ -435,6 +442,7 @@ export function GymSchedulePage() {
       <CalendarHeader
         onStudentsOpen={() => setStudentsPanelOpen(true)}
         onSettingsOpen={() => setSettingsOpen(true)}
+        onUnmarkedOpen={() => setUnmarkedOpen(true)}
         onMyTrainingOpen={() => {
           setSelectedTimeSlotId(null);
           setTrainerBookSelfMode(true);
@@ -517,6 +525,11 @@ export function GymSchedulePage() {
       {recurringMounted && (
         <Suspense fallback={null}>
           <RecurringBookingsDialog open={recurringOpen} onOpenChange={setRecurringOpen} />
+        </Suspense>
+      )}
+      {unmarkedMounted && (
+        <Suspense fallback={null}>
+          <UnmarkedBookingsDialog open={unmarkedOpen} onOpenChange={setUnmarkedOpen} />
         </Suspense>
       )}
       {bookDialogMounted && (

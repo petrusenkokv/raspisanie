@@ -1,4 +1,4 @@
-import { eq, and, or, ne, asc, desc, inArray, gte, lte, lt, sql as drizzleSql } from "drizzle-orm";
+import { eq, and, or, ne, asc, desc, inArray, gte, lte, lt, isNull, sql as drizzleSql } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -76,7 +76,7 @@ import {
 import { randomUUID } from "crypto";
 import { hashPassword } from "./auth";
 import { getRecoveryPassword } from "./recovery-auth";
-import type { IStorage, AttendanceStats, BlockedPeriod } from "./storage";
+import type { IStorage, AttendanceStats, BlockedPeriod, UnmarkedBooking } from "./storage";
 import type { PushSubscriptionData } from "./push";
 import {
   moscowDateString,
@@ -1751,6 +1751,56 @@ export class DbStorage implements IStorage {
       }
     }
     return stats;
+  }
+
+  async getUnmarkedBookings(withinDays = 60): Promise<UnmarkedBooking[]> {
+    const todayStr = moscowDateString();
+    const fromDate = addDaysToDateStr(todayStr, -Math.max(1, withinDays));
+    const rows = await db
+      .select({
+        bookingId: bookings.id,
+        studentId: bookings.studentId,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        sickUntil: users.sickUntil,
+        date: timeSlots.date,
+        time: timeSlots.time,
+      })
+      .from(bookings)
+      .innerJoin(timeSlots, eq(bookings.timeSlotId, timeSlots.id))
+      .innerJoin(users, eq(bookings.studentId, users.id))
+      .where(
+        and(
+          eq(bookings.status, "confirmed"),
+          isNull(bookings.attendanceStatus),
+          gte(timeSlots.date, fromDate),
+          lte(timeSlots.date, todayStr),
+        ),
+      )
+      .orderBy(asc(timeSlots.date), asc(timeSlots.time));
+
+    const nowMs = Date.now();
+    const result: UnmarkedBooking[] = [];
+    for (const row of rows) {
+      const dateStr =
+        typeof row.date === "object" ? localDateStr(row.date as Date) : String(row.date);
+      const timeStr = String(row.time).slice(0, 5);
+      const slotMs = new Date(`${dateStr}T${timeStr}:00+03:00`).getTime();
+      if (isNaN(slotMs)) continue;
+      // Тренировка ещё идёт или не начиналась — это не пропущенная отметка.
+      if (slotMs + 60 * 60 * 1000 >= nowMs) continue;
+      // Больной ученик — не пропуск: место освобождено до снятия больничного.
+      if (row.sickUntil && dateStr <= row.sickUntil) continue;
+      const name = [row.firstName, row.lastName].filter(Boolean).join(" ").trim();
+      result.push({
+        bookingId: row.bookingId,
+        studentId: row.studentId,
+        studentName: name || "Ученик",
+        date: dateStr,
+        time: timeStr,
+      });
+    }
+    return result;
   }
 
   async setStudentSickLeave(studentId: string, sickUntil: string | null, sickNote: string | null, startDate?: string): Promise<{ user: User; affectedCount: number }> {

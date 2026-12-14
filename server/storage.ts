@@ -71,6 +71,20 @@ export type AttendanceStats = {
   pending: number; // confirmed past bookings without attendance set
 };
 
+/**
+ * Прошедшая подтверждённая запись без отметки посещаемости.
+ * Используется для напоминания тренеру о пропущенных отметках.
+ */
+export type UnmarkedBooking = {
+  bookingId: string;
+  studentId: string;
+  studentName: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  time: string;
+};
+
 export type BlockedPeriod = {
   id: string;
   startDate: string;
@@ -136,6 +150,8 @@ export interface IStorage {
   cancelBooking(id: string): Promise<Booking>;
   markAttendance(bookingId: string, status: AttendanceStatus | null, note: string | null): Promise<Booking>;
   getStudentAttendanceStats(studentId: string): Promise<AttendanceStats>;
+  /** Завершившиеся подтверждённые записи без отметки за последние `withinDays` дней. */
+  getUnmarkedBookings(withinDays?: number): Promise<UnmarkedBooking[]>;
   setStudentSickLeave(studentId: string, sickUntil: string | null, sickNote: string | null, startDate?: string): Promise<{ user: User; affectedCount: number }>;
   
   // Notifications
@@ -1421,6 +1437,35 @@ export class MemStorage implements IStorage {
       }
     }
     return stats;
+  }
+
+  async getUnmarkedBookings(withinDays = 60): Promise<UnmarkedBooking[]> {
+    const nowMs = Date.now();
+    const fromMs = nowMs - Math.max(1, withinDays) * 24 * 60 * 60 * 1000;
+    const result: UnmarkedBooking[] = [];
+    for (const booking of Array.from(this.bookings.values())) {
+      if (booking.status !== "confirmed" || booking.attendanceStatus) continue;
+      const slot = this.timeSlots.get(booking.timeSlotId);
+      if (!slot) continue;
+      const slotMs = new Date(`${slot.date}T${slot.time.slice(0, 5)}:00+03:00`).getTime();
+      if (isNaN(slotMs)) continue;
+      // Тренировка уже закончилась (длительность 1 час), но отметки нет.
+      if (slotMs + 60 * 60 * 1000 >= nowMs) continue;
+      if (slotMs < fromMs) continue;
+      const student = this.users.get(booking.studentId);
+      // Больной ученик — не пропущенная отметка: место освобождено до снятия больничного.
+      if (student?.sickUntil && slot.date <= student.sickUntil) continue;
+      const name = [student?.firstName, student?.lastName].filter(Boolean).join(" ").trim();
+      result.push({
+        bookingId: booking.id,
+        studentId: booking.studentId,
+        studentName: name || "Ученик",
+        date: slot.date,
+        time: slot.time.slice(0, 5),
+      });
+    }
+    result.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    return result;
   }
 
   async setStudentSickLeave(

@@ -77,6 +77,16 @@ export function DaySlotRow({
     (b) => !isBookingSickOnDate(b, timeSlot.date),
   );
   const isTrainerFull = isTrainer() && healthyActive.length >= timeSlot.maxCapacity;
+  // Завершившиеся записи без отметки посещаемости — тренер видит пропуск сразу.
+  const unmarkedCount = isTrainer()
+    ? allActiveBookings.filter(
+        (b) =>
+          b.status === "confirmed" &&
+          !b.attendanceStatus &&
+          !isBookingSickOnDate(b, timeSlot.date) &&
+          minutesUntil <= -60,
+      ).length
+    : 0;
 
   const bookingStudentIds =
     familyStudentIds.length > 0
@@ -193,6 +203,15 @@ export function DaySlotRow({
             <Clock className="h-3.5 w-3.5 text-yellow-600 shrink-0" aria-hidden />
           )}
           <span className="text-xs text-gray-800 dark:text-gray-100 truncate">{summary}</span>
+          {unmarkedCount > 0 && (
+            <span
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-800"
+              title="Есть прошедшие тренировки без отметки посещаемости"
+              data-testid={`day-row-unmarked-${timeSlot.id}`}
+            >
+              не отмечено: {unmarkedCount}
+            </span>
+          )}
           {!isBlocked && priceStudentIds.length > 0 && (
             <SlotSessionPrice studentIds={priceStudentIds} dateStr={timeSlot.date} inline onlyWhenPaid />
           )}

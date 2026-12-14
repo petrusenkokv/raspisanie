@@ -2778,6 +2778,19 @@ export async function registerRoutes(
     }
   });
 
+  // Прошедшие подтверждённые записи без отметки посещаемости — тренер видит,
+  // где пропустил отметку, и может отметить прямо из списка.
+  app.get("/api/trainer/unmarked-bookings", async (req, res) => {
+    try {
+      const rawDays = Number(req.query.days);
+      const withinDays = Number.isFinite(rawDays) ? Math.min(365, Math.max(1, rawDays)) : 60;
+      const bookings = await storage.getUnmarkedBookings(withinDays);
+      res.json(bookings);
+    } catch (error: any) {
+      res.status(500).json({ message: error?.message || "Не удалось получить список" });
+    }
+  });
+
   app.get("/api/trainer/students/:id/attendance-stats", async (req, res) => {
     try {
       const { id } = req.params;

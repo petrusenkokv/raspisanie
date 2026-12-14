@@ -151,6 +151,7 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
       queryClient.invalidateQueries({ queryKey: ["schedule"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students"] });
       queryClient.invalidateQueries({ queryKey: ["payment-status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/trainer/unmarked-bookings"] });
     },
     onError: (e: any) => toast({ title: "Ошибка", description: e?.message, variant: "destructive" }),
   });
@@ -212,6 +213,12 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
   const trainerFull = isTrainer() && healthyActiveBookings.length >= timeSlot.maxCapacity;
   const trainerAlmostFull =
     isTrainer() && healthyActiveBookings.length === timeSlot.maxCapacity - 1;
+  // Прошедшие подтверждённые записи без отметки: тренер видит, где пропустил отметку.
+  const unmarkedPastCount = slotStarted
+    ? confirmedBookings.filter(
+        (b) => !b.attendanceStatus && !isBookingSickOnDate(b, timeSlot.date),
+      ).length
+    : 0;
 
   const getSlotStatus = () => {
     if (isBlocked) return "blocked";
@@ -309,18 +316,30 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
 
         <div className="flex items-center gap-2">
           {isTrainer() ? (
-            <Badge
-              variant={status === "available" ? "default" : "secondary"}
-              className="text-xs notranslate"
-            >
-              {status === "blocked"
-                ? blockedLabel
-                : status === "full"
-                  ? "Занято"
-                  : status === "almost-full"
-                    ? "Почти полно"
-                    : "Свободно"}
-            </Badge>
+            <>
+              <Badge
+                variant={status === "available" ? "default" : "secondary"}
+                className="text-xs notranslate"
+              >
+                {status === "blocked"
+                  ? blockedLabel
+                  : status === "full"
+                    ? "Занято"
+                    : status === "almost-full"
+                      ? "Почти полно"
+                      : "Свободно"}
+              </Badge>
+              {unmarkedPastCount > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="text-xs border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                  title="Есть прошедшие тренировки без отметки посещаемости"
+                  data-testid={`badge-unmarked-${timeSlot.id}`}
+                >
+                  Не отмечено: {unmarkedPastCount}
+                </Badge>
+              )}
+            </>
           ) : (
             <CalendarCellHint fillLevel={dayHintLevel} layout="day" />
           )}
@@ -435,14 +454,19 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
               {allActiveBookings.map((booking) => {
                 const att = booking.attendanceStatus as AttendanceStatus | null;
                 const showAttendance = slotStarted && booking.status === "confirmed";
+                const unmarked =
+                  showAttendance && !att && !isBookingSickOnDate(booking, timeSlot.date);
                 return (
                   <div
                     key={booking.id}
                     className={`rounded px-1.5 py-1 sm:px-2 sm:py-1 space-y-0.5 sm:space-y-1 ${
                       booking.status === "pending"
                         ? "bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800"
-                        : "bg-white dark:bg-gray-900"
+                        : unmarked
+                          ? "bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800"
+                          : "bg-white dark:bg-gray-900"
                     }`}
+                    data-testid={unmarked ? `unmarked-booking-${booking.id}` : undefined}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -450,6 +474,11 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
                         <span className="text-gray-900 dark:text-white truncate">
                           {formatStudentShortName(booking.student)}
                         </span>
+                        {unmarked && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-800">
+                            не отмечено
+                          </span>
+                        )}
                         {isBookingSickOnDate(booking, timeSlot.date) && (
                           <Badge
                             variant="secondary"
