@@ -52,6 +52,23 @@ export function nextCvAllowedDateStr(paidDateStr: string, sickDayCount: number):
   return endExclusive;
 }
 
+/**
+ * Начало периода ЧВ.
+ *
+ * effectiveStartDate хранит «день после окончания предыдущего периода», чтобы
+ * досрочная оплата не съедала остаток текущего месяца. Но если оплату внесли
+ * позже этой даты (тренер пропустил срок), новый месяц должен считаться от даты
+ * фактической оплаты — иначе пропуск «съедает» часть оплаченного месяца и
+ * расписание показывает у ученика отсутствие ЧВ.
+ */
+export function cvPeriodStartDate(
+  paidDateStr: string,
+  effectiveStartDateStr: string | null | undefined,
+): string {
+  const base = effectiveStartDateStr ?? paidDateStr;
+  return paidDateStr > base ? paidDateStr : base;
+}
+
 /** Collect each YYYY-MM-DD from startStr through endStr inclusive. */
 export function eachDateStrInRange(startStr: string, endStr: string): string[] {
   const out: string[] = [];

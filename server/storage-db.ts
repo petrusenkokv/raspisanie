@@ -81,6 +81,7 @@ import type { PushSubscriptionData } from "./push";
 import {
   moscowDateString,
   addDaysToDateStr,
+  cvPeriodStartDate,
   cvValidUntilForDate,
   eachDateStrInRange,
   nextCvAllowedDateStr,
@@ -2987,13 +2988,12 @@ export class DbStorage implements IStorage {
     let effectiveStartDate: string | null = null;
     if (input.type === "monthly_cv") {
       derivedMonth = input.paidDate.slice(0, 7);
-      // Auto-calculate effectiveStartDate: day after the current period ends
+      // Досрочная оплата — новый месяц со дня после окончания текущего периода.
+      // Оплата с опозданием — новый месяц со дня самой оплаты.
       const nextAllowed = await this.getNextCvAllowedDate(studentId);
-      if (nextAllowed) {
-        effectiveStartDate = nextAllowed;
-      }
-      // No longer block if today < nextAllowed — allow early payments.
-      // The effectiveStartDate will be set to the day after the current period ends.
+      effectiveStartDate = nextAllowed
+        ? (input.paidDate > nextAllowed ? input.paidDate : nextAllowed)
+        : input.paidDate;
     } else {
       const dup = await db.select().from(membershipPayments).where(
         and(eq(membershipPayments.studentId, studentId), eq(membershipPayments.type, "one_time_bv"), eq(membershipPayments.date, input.date))
@@ -3029,8 +3029,9 @@ export class DbStorage implements IStorage {
     const last = cvPayments[0];
     if (!last?.paidDate) return null;
 
-    // Use effectiveStartDate if set (new behavior), otherwise fall back to paidDate
-    const baseDate = last.effectiveStartDate ?? last.paidDate;
+    // Начало периода: досрочная оплата стартует после текущего периода,
+    // а оплата с опозданием — от своей даты (пропуск срока не съедает месяц).
+    const baseDate = cvPeriodStartDate(last.paidDate, last.effectiveStartDate);
     const sickDays = await this.getSickDaysAfter(studentId, baseDate);
     return nextCvAllowedDateStr(baseDate, sickDays.size);
   }
@@ -3186,8 +3187,9 @@ export class DbStorage implements IStorage {
       .sort((a, b) => b.paidDate!.localeCompare(a.paidDate!));
 
     const cvCoveringEndDate = async (payment: (typeof membershipPayments.$inferSelect)): Promise<string | null> => {
-      // Use effectiveStartDate if set, otherwise fall back to paidDate
-      const baseDate = payment.effectiveStartDate ?? payment.paidDate!;
+      // Начало периода: досрочная оплата — после текущего периода,
+      // оплата с опозданием — от своей даты.
+      const baseDate = cvPeriodStartDate(payment.paidDate!, payment.effectiveStartDate);
       const sickDays = await this.getSickDaysAfter(studentId, baseDate);
       return cvValidUntilForDate(baseDate, dateStr, sickDays.size);
     };
@@ -3227,7 +3229,7 @@ export class DbStorage implements IStorage {
     let hasMembershipToday = exemptMembership;
     if (!hasMembershipToday) {
       for (const p of cvPayments) {
-        const baseDate = p.effectiveStartDate ?? p.paidDate!;
+        const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
         const sickDays = await this.getSickDaysAfter(studentId, baseDate);
         if (cvValidUntilForDate(baseDate, todayStr, sickDays.size)) {
           hasMembershipToday = true;
@@ -3254,7 +3256,7 @@ export class DbStorage implements IStorage {
     // показываем текущий период, чтобы бейдж остался зелёным, а не «не оплачен».
     if (membershipKind === null && hasMembershipToday && dateStr > todayStr) {
       for (const p of cvPayments) {
-        const baseDate = p.effectiveStartDate ?? p.paidDate!;
+        const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
         const sickDays = await this.getSickDaysAfter(studentId, baseDate);
         if (cvValidUntilForDate(baseDate, todayStr, sickDays.size)) {
           membershipKind = "monthly_cv";
@@ -3270,7 +3272,7 @@ export class DbStorage implements IStorage {
     if (cvValidUntil) {
       const nextDayStr = addDaysToDateStr(cvValidUntil, 1);
       for (const p of cvPayments) {
-        const baseDate = p.effectiveStartDate ?? p.paidDate!;
+        const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
         const sickDays = await this.getSickDaysAfter(studentId, baseDate);
         if (cvValidUntilForDate(baseDate, nextDayStr, sickDays.size)) {
           nextMonthAlreadyPaid = true;
@@ -3362,7 +3364,7 @@ export class DbStorage implements IStorage {
         } else {
           // Check CV - simplified (no sick days for batch, assume no sick days)
           for (const p of cvPayments) {
-            const baseDate = p.effectiveStartDate ?? p.paidDate!;
+            const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
             if (cvValidUntilForDate(baseDate, dateStr, 0)) {
               hasMembership = true;
               break;

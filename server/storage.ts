@@ -46,6 +46,7 @@ import { randomUUID } from "crypto";
 import {
   moscowDateString,
   addDaysToDateStr,
+  cvPeriodStartDate,
   cvValidUntilForDate,
   eachDateStrInRange,
   nextCvAllowedDateStr,
@@ -1557,13 +1558,12 @@ export class MemStorage implements IStorage {
     let effectiveStartDate: string | null = null;
     if (input.type === "monthly_cv") {
       derivedMonth = input.paidDate.slice(0, 7);
-      // Auto-calculate effectiveStartDate: day after the current period ends
+      // Досрочная оплата — новый месяц со дня после окончания текущего периода.
+      // Оплата с опозданием — новый месяц со дня самой оплаты.
       const nextAllowed = await this.getNextCvAllowedDate(studentId);
-      if (nextAllowed) {
-        effectiveStartDate = nextAllowed;
-      }
-      // No longer block if today < nextAllowed — allow early payments.
-      // The effectiveStartDate will be set to the day after the current period ends.
+      effectiveStartDate = nextAllowed
+        ? (input.paidDate > nextAllowed ? input.paidDate : nextAllowed)
+        : input.paidDate;
     } else {
       const dup = Array.from(this.membershipPayments.values()).find(
         p => p.studentId === studentId && p.type === "one_time_bv" && p.date === input.date,
@@ -1610,8 +1610,9 @@ export class MemStorage implements IStorage {
     const last = cvPayments[0];
     if (!last?.paidDate) return null;
 
-    // Use effectiveStartDate if set (new behavior), otherwise fall back to paidDate
-    const baseDate = last.effectiveStartDate ?? last.paidDate;
+    // Начало периода: досрочная оплата стартует после текущего периода,
+    // а оплата с опозданием — от своей даты (пропуск срока не съедает месяц).
+    const baseDate = cvPeriodStartDate(last.paidDate, last.effectiveStartDate);
     const sickDays = this.collectSickDaysAfter(studentId, baseDate);
     return nextCvAllowedDateStr(baseDate, sickDays.size);
   }
@@ -1768,8 +1769,9 @@ export class MemStorage implements IStorage {
     // Возвращает дату окончания действия ЧВ (включительно) для платежа,
     // если он покрывает dateStr. Иначе — null.
     const cvCoveringEndDate = (payment: MembershipPayment): string | null => {
-      // Use effectiveStartDate if set, otherwise fall back to paidDate
-      const baseDate = payment.effectiveStartDate ?? payment.paidDate!;
+      // Начало периода: досрочная оплата — после текущего периода,
+      // оплата с опозданием — от своей даты.
+      const baseDate = cvPeriodStartDate(payment.paidDate!, payment.effectiveStartDate);
       const sickDays = this.collectSickDaysAfter(studentId, baseDate);
       return cvValidUntilForDate(baseDate, dateStr, sickDays.size);
     };
@@ -1811,7 +1813,7 @@ export class MemStorage implements IStorage {
     let hasMembershipToday = exemptMembership;
     if (!hasMembershipToday) {
       for (const p of cvPayments) {
-        const baseDate = p.effectiveStartDate ?? p.paidDate!;
+        const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
         const sickDays = this.collectSickDaysAfter(studentId, baseDate);
         if (cvValidUntilForDate(baseDate, todayStr, sickDays.size)) {
           hasMembershipToday = true;
@@ -1841,7 +1843,7 @@ export class MemStorage implements IStorage {
     if (cvValidUntil) {
       const nextDayStr = addDaysToDateStr(cvValidUntil, 1);
       for (const p of cvPayments) {
-        const baseDate = p.effectiveStartDate ?? p.paidDate!;
+        const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
         const sickDays = this.collectSickDaysAfter(studentId, baseDate);
         if (cvValidUntilForDate(baseDate, nextDayStr, sickDays.size)) {
           nextMonthAlreadyPaid = true;
@@ -1900,7 +1902,7 @@ export class MemStorage implements IStorage {
           hasMembership = true;
         } else {
           for (const p of cvPayments) {
-            const baseDate = p.effectiveStartDate ?? p.paidDate!;
+            const baseDate = cvPeriodStartDate(p.paidDate!, p.effectiveStartDate);
             if (cvValidUntilForDate(baseDate, dateStr, 0)) {
               hasMembership = true;
               break;
