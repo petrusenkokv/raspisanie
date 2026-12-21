@@ -65,6 +65,7 @@ import {
   type AttendanceStatus,
   type MembershipPayment, type MembershipPaymentInput,
   type TrainerPayment, type TrainerPaymentInput, type TrainerPaymentWithUsage,
+  type UnpaidTraining,
   type StudentPaymentStatus,
   type TimeSlotWithBookings, type BookingWithDetails, type DaySchedule, type ScheduleBookingStudent,
   type BroadcastLog,
@@ -3144,7 +3145,7 @@ export class DbStorage implements IStorage {
     input: TrainerPaymentInput,
     createdBy: string,
     price?: TrainerPaymentPrice,
-  ): Promise<TrainerPaymentWithUsage> {
+  ): Promise<TrainerPaymentWithUsage & { settledDebts: number }> {
     const user = await this.getUser(studentId);
     if (!user) throw new Error("Пользователь не найден");
     if (user.role !== "student" && !(user.role === "parent" && (user as any).isAlsoStudent)) {
@@ -3161,7 +3162,59 @@ export class DbStorage implements IStorage {
       totalPriceRub: price?.totalPriceRub ?? 0,
       createdBy,
     }).returning();
-    return this.withUsage(rows[0]);
+    // По умолчанию сессии нового абонемента гасят неоплаченные посещения.
+    const settledDebts =
+      input.coverDebts === false ? 0 : await this.settleUnpaidTrainings(studentId, rows[0].id, rows[0].totalSessions);
+    return { ...(await this.withUsage(rows[0])), settledDebts };
+  }
+
+  async getUnpaidTrainings(studentId: string): Promise<UnpaidTraining[]> {
+    const user = await this.getUser(studentId);
+    if (!user || user.exemptTrainerPayment === true) return [];
+    const rows = await db
+      .select({ booking: bookings, slot: timeSlots })
+      .from(bookings)
+      .innerJoin(timeSlots, eq(bookings.timeSlotId, timeSlots.id))
+      .where(
+        and(
+          eq(bookings.studentId, studentId),
+          inArray(bookings.attendanceStatus, ["attended", "late"]),
+          isNull(bookings.consumedTrainerPaymentId),
+          ne(bookings.status, "cancelled"),
+          eq(timeSlots.isIntroductory, false),
+        ),
+      )
+      .orderBy(asc(timeSlots.date), asc(timeSlots.time));
+    return rows.map((r) => ({
+      bookingId: r.booking.id,
+      slotId: r.booking.timeSlotId,
+      date: typeof r.slot.date === "object" ? localDateStr(r.slot.date as Date) : String(r.slot.date),
+      time: r.slot.time,
+      attendanceStatus: r.booking.attendanceStatus as "attended" | "late",
+      attendanceNote: r.booking.attendanceNote ?? null,
+    }));
+  }
+
+  /** Списать сессии нового абонемента в счёт неоплаченных посещений (по возрастанию даты). */
+  private async settleUnpaidTrainings(studentId: string, paymentId: string, totalSessions: number): Promise<number> {
+    const debts = await this.getUnpaidTrainings(studentId);
+    if (debts.length === 0) return 0;
+    const limit = Math.max(0, Math.floor(totalSessions));
+    let settled = 0;
+    for (const d of debts) {
+      if (settled >= limit) break;
+      await db.update(bookings)
+        .set({ consumedTrainerPaymentId: paymentId })
+        .where(eq(bookings.id, d.bookingId));
+      settled++;
+    }
+    const used = await this.countUsedSessions(paymentId);
+    if (used >= limit) {
+      await db.update(trainerPayments)
+        .set({ status: "completed", completedAt: new Date() })
+        .where(eq(trainerPayments.id, paymentId));
+    }
+    return settled;
   }
 
   async cancelTrainerPayment(id: string): Promise<TrainerPaymentWithUsage> {

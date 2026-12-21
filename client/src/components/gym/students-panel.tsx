@@ -41,6 +41,7 @@ import {
   type MembershipPayment,
   type TrainerPaymentWithUsage,
   type TrainerPaymentType,
+  type UnpaidTraining,
 } from "@shared/schema";
 import { BookStudentDialog } from "./book-student-dialog";
 import { RecurringBookingsPanel } from "./recurring-bookings-panel";
@@ -2232,6 +2233,26 @@ function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
     staleTime: 0,
   });
 
+  // Неоплаченные посещения: attended/late без списанной сессии абонемента.
+  const { data: unpaidData } = useQuery<{
+    items: UnpaidTraining[];
+    count: number;
+    pricePerSessionRub: number;
+    totalRub: number;
+  }>({
+    queryKey: ["/api/trainer/students", studentId, "unpaid-trainings"],
+    queryFn: async () => {
+      const r = await apiRequest("GET", `/api/trainer/students/${studentId}/unpaid-trainings`);
+      return r.json();
+    },
+    enabled: !!studentId,
+    staleTime: 0,
+  });
+
+  const unpaidCount = unpaidData?.count ?? 0;
+  // По умолчанию новый абонемент гасит неоплаченные посещения.
+  const [coverDebts, setCoverDebts] = useState(true);
+
   const addMutation = useMutation({
     mutationFn: async () => {
       const r = await apiRequest("POST", `/api/trainer/students/${studentId}/trainer-payments`, {
@@ -2239,17 +2260,23 @@ function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
         totalSessions,
         startDate,
         note: note || null,
+        coverDebts: coverDebts && unpaidCount > 0,
         ...(manualPrice !== null ? { pricePerSessionRub: manualPrice } : {}),
       });
-      return r.json();
+      return (await r.json()) as TrainerPaymentWithUsage & { settledDebts: number };
     },
-    onSuccess: () => {
+    onSuccess: (payment) => {
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students", studentId, "trainer-payments"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students", studentId, "payment-status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/trainer/students", studentId, "unpaid-trainings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/student/unpaid-trainings", studentId] });
       queryClient.invalidateQueries({ queryKey: ["payment-status"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students"] });
       setNote("");
-      toast({ title: "Абонемент добавлен" });
+      const settled = payment?.settledDebts ?? 0;
+      toast({
+        title: settled > 0 ? `Абонемент добавлен, погашено долгов: ${settled}` : "Абонемент добавлен",
+      });
     },
     onError: (e: any) => toast({ title: "Ошибка", description: e?.message, variant: "destructive" }),
   });
@@ -2327,6 +2354,53 @@ function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
           </span>
         )}
       </div>
+
+      {unpaidCount > 0 && (
+        <div
+          className="rounded border px-2.5 py-2 space-y-1.5 bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900"
+          data-testid="block-unpaid-trainings"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Неоплаченные тренировки: {unpaidCount}
+            </span>
+            {(unpaidData?.totalRub ?? 0) > 0 && (
+              <span className="text-xs font-semibold text-red-700 dark:text-red-300">
+                {(unpaidData?.totalRub ?? 0).toLocaleString("ru-RU")} ₽
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-red-600 dark:text-red-400 space-y-0.5">
+            {(unpaidData?.items ?? []).slice(0, 8).map((d) => (
+              <div key={d.bookingId} className="flex items-center justify-between gap-2">
+                <span>
+                  {format(new Date(`${d.date}T00:00:00`), "d MMM yyyy", { locale: ru })}
+                  {d.time ? `, ${d.time.slice(0, 5)}` : ""}
+                </span>
+                {d.attendanceNote && <span className="truncate text-[10px]">{d.attendanceNote}</span>}
+              </div>
+            ))}
+            {unpaidCount > 8 && (
+              <div className="text-[10px] text-red-500/80">и ещё {unpaidCount - 8}...</div>
+            )}
+          </div>
+          <label className="flex items-start gap-2 text-xs cursor-pointer pt-0.5">
+            <Checkbox
+              checked={coverDebts}
+              onCheckedChange={(v) => setCoverDebts(!!v)}
+              className="mt-0.5"
+              data-testid="checkbox-cover-debts"
+            />
+            <span>
+              Погасить неоплаченные тренировки из этого абонемента
+              {unpaidCount <= totalSessions && (
+                <span className="text-gray-500"> (останется {totalSessions - unpaidCount} тренировок)</span>
+              )}
+            </span>
+          </label>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-end">
         <div className="min-w-0">

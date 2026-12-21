@@ -20,7 +20,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, Banknote, FileText } from "lucide-react";
+import { Loader2, Banknote, FileText, AlertTriangle } from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { DocumentViewDialog } from "@/components/gym/document-view-dialog";
@@ -71,6 +73,22 @@ export function StudentAccountSection({
     queryKey: summaryKey,
     queryFn: async () => {
       const r = await apiRequest("GET", `/api/users/${userId}/account-summary`);
+      return r.json();
+    },
+    enabled: !!userId,
+    staleTime: 0,
+  });
+
+  // Неоплаченные тренировки (attended/late без списанной сессии абонемента).
+  const { data: unpaidData } = useQuery<{
+    items: { bookingId: string; date: string; time: string }[];
+    count: number;
+    pricePerSessionRub: number;
+    totalRub: number;
+  }>({
+    queryKey: ["/api/student/unpaid-trainings", userId],
+    queryFn: async () => {
+      const r = await apiRequest("GET", `/api/student/unpaid-trainings/${userId}`);
       return r.json();
     },
     enabled: !!userId,
@@ -173,6 +191,37 @@ export function StudentAccountSection({
         exemptMembership={data.exemptMembership === true}
         exemptTrainerPayment={data.exemptTrainerPayment === true}
       />
+
+      {(unpaidData?.count ?? 0) > 0 && data.exemptTrainerPayment !== true && (
+        <div
+          className="rounded-md border bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900 p-3 space-y-1.5"
+          data-testid="block-student-unpaid-trainings"
+        >
+          <p className="text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Неоплаченные тренировки: {unpaidData?.count}
+            {(unpaidData?.totalRub ?? 0) > 0 && (
+              <span className="ml-auto">
+                {(unpaidData?.totalRub ?? 0).toLocaleString("ru-RU")} ₽
+              </span>
+            )}
+          </p>
+          <div className="text-[11px] text-red-600 dark:text-red-400 space-y-0.5">
+            {(unpaidData?.items ?? []).slice(0, 8).map((d) => (
+              <div key={d.bookingId}>
+                {format(new Date(`${d.date}T00:00:00`), "d MMMM yyyy", { locale: ru })}
+                {d.time ? `, ${d.time.slice(0, 5)}` : ""}
+              </div>
+            ))}
+            {(unpaidData?.count ?? 0) > 8 && (
+              <div className="text-[10px] text-red-500/80">и ещё {(unpaidData?.count ?? 0) - 8}...</div>
+            )}
+          </div>
+          <p className="text-[11px] text-gray-500">
+            Оплатите тренировки тренеру — после подтверждения тренером неоплата погасится автоматически.
+          </p>
+        </div>
+      )}
 
       {data.trainerPaymentTotal != null && (
         <p className="text-xs text-muted-foreground">

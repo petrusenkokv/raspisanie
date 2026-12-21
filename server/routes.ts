@@ -3000,6 +3000,42 @@ export async function registerRoutes(
     }
   });
 
+  // ----- Неоплаченные тренировки (долги за посещения) -----
+
+  /** Список неоплаченных посещений + справочная цена тренировки и сумма долга. */
+  async function sendUnpaidTrainings(res: any, studentId: string): Promise<void> {
+    const items = await storage.getUnpaidTrainings(studentId);
+    const summary = await storage.getStudentAccountSummary(studentId, moscowDateString());
+    const pricePerSessionRub = summary?.sessionPrice.totalPriceRub ?? 0;
+    res.json({
+      items,
+      count: items.length,
+      pricePerSessionRub,
+      totalRub: items.length * pricePerSessionRub,
+    });
+  }
+
+  app.get("/api/trainer/students/:id/unpaid-trainings", requireAuth, requireTrainer, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await sendUnpaidTrainings(res, id);
+    } catch (error: any) {
+      res.status(500).json({ message: error?.message || "Не удалось получить неоплаченные тренировки" });
+    }
+  });
+
+  app.get("/api/student/unpaid-trainings/:studentId", requireAuth, async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      if (!(await canActForStudent(req, studentId))) {
+        return res.status(403).json({ message: "Нет доступа" });
+      }
+      await sendUnpaidTrainings(res, studentId);
+    } catch (error: any) {
+      res.status(500).json({ message: error?.message || "Не удалось получить неоплаченные тренировки" });
+    }
+  });
+
   // ----- Recurring bookings -----
   app.get("/api/trainer/recurring/:studentId", async (req, res) => {
     try {

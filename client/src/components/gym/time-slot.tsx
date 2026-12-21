@@ -955,6 +955,7 @@ function AttendanceStatusPicker({
         </div>
         <p className="text-[10px] text-gray-400 leading-tight">
           «Пришёл» и «Опоздал» списывают занятие абонемента, «Уваж.» и «Прогул» — нет.
+          Если абонемента нет, тренировка попадёт в неоплаченные.
         </p>
       </PopoverContent>
     </Popover>

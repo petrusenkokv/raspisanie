@@ -29,6 +29,7 @@ import {
   type TrainerPayment,
   type TrainerPaymentInput,
   type TrainerPaymentWithUsage,
+  type UnpaidTraining,
   type StudentPaymentStatus,
   type ScheduleBookingStudent,
   type BroadcastLog,
@@ -238,9 +239,14 @@ export interface IStorage {
     input: TrainerPaymentInput,
     createdBy: string,
     price?: TrainerPaymentPrice,
-  ): Promise<TrainerPaymentWithUsage>;
+  ): Promise<TrainerPaymentWithUsage & { settledDebts: number }>;
   cancelTrainerPayment(id: string): Promise<TrainerPaymentWithUsage>;
   deleteTrainerPayment(id: string): Promise<void>;
+  /**
+   * Посещения (attended/late) без списанной сессии абонемента — долг ученика
+   * за тренировки. Возвращается пустой список, если тренер снял требование оплаты.
+   */
+  getUnpaidTrainings(studentId: string): Promise<UnpaidTraining[]>;
 
   // Payments — student «I paid» reports (marker for the student that they already notified)
   recordPaymentReport(
@@ -1702,7 +1708,7 @@ export class MemStorage implements IStorage {
     input: TrainerPaymentInput,
     createdBy: string,
     price?: TrainerPaymentPrice,
-  ): Promise<TrainerPaymentWithUsage> {
+  ): Promise<TrainerPaymentWithUsage & { settledDebts: number }> {
     const user = this.users.get(studentId);
     if (!user) throw new Error("Пользователь не найден");
     if (user.role !== "student" && !(user.role === "parent" && user.isAlsoStudent)) {
@@ -1725,7 +1731,54 @@ export class MemStorage implements IStorage {
       completedAt: null,
     };
     this.trainerPayments.set(id, payment);
-    return this.withUsage(payment);
+    // По умолчанию сессии нового абонемента гасят неоплаченные посещения.
+    const settledDebts =
+      input.coverDebts === false ? 0 : await this.settleUnpaidTrainings(studentId, id, payment.totalSessions);
+    return { ...(await this.withUsage(payment)), settledDebts };
+  }
+
+  async getUnpaidTrainings(studentId: string): Promise<UnpaidTraining[]> {
+    const user = this.users.get(studentId);
+    if (!user || user.exemptTrainerPayment === true) return [];
+    const items: UnpaidTraining[] = [];
+    for (const b of Array.from(this.bookings.values())) {
+      if (b.studentId !== studentId) continue;
+      if (b.status === "cancelled") continue;
+      if (b.attendanceStatus !== "attended" && b.attendanceStatus !== "late") continue;
+      if (b.consumedTrainerPaymentId) continue;
+      const slot = this.timeSlots.get(b.timeSlotId);
+      if (!slot || slot.isIntroductory) continue;
+      items.push({
+        bookingId: b.id,
+        slotId: slot.id,
+        date: slot.date,
+        time: slot.time,
+        attendanceStatus: b.attendanceStatus,
+        attendanceNote: b.attendanceNote ?? null,
+      });
+    }
+    items.sort((a, b) => (a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date)));
+    return items;
+  }
+
+  /** Списать сессии нового абонемента в счёт неоплаченных посещений (по возрастанию даты). */
+  private async settleUnpaidTrainings(studentId: string, paymentId: string, totalSessions: number): Promise<number> {
+    const debts = await this.getUnpaidTrainings(studentId);
+    if (debts.length === 0) return 0;
+    const limit = Math.max(0, Math.floor(totalSessions));
+    let settled = 0;
+    for (const d of debts) {
+      if (settled >= limit) break;
+      const b = this.bookings.get(d.bookingId);
+      if (!b) continue;
+      this.bookings.set(d.bookingId, { ...b, consumedTrainerPaymentId: paymentId });
+      settled++;
+    }
+    const sub = this.trainerPayments.get(paymentId);
+    if (sub && sub.status === "active" && this.countUsedSessions(paymentId) >= sub.totalSessions) {
+      this.trainerPayments.set(paymentId, { ...sub, status: "completed", completedAt: new Date() });
+    }
+    return settled;
   }
 
   async cancelTrainerPayment(id: string): Promise<TrainerPaymentWithUsage> {

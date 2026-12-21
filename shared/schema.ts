@@ -424,6 +424,9 @@ export const trainerPaymentInputSchema = z.object({
   // Ручная цена за одно занятие (переопределяет тарифную шкалу тренера).
   // Если не указана — цена рассчитывается автоматически по тарифам.
   pricePerSessionRub: z.number().int().min(0).max(100000).optional(),
+  // По умолчанию true: сессии нового абонемента автоматически списываются
+  // в счёт неоплаченных посещений (attended/late без consumedTrainerPaymentId).
+  coverDebts: z.boolean().optional(),
 }).refine(
   (d) => {
     if (d.type === "single") return d.totalSessions === 1;
@@ -578,6 +581,22 @@ export type TrainerPayment = typeof trainerPayments.$inferSelect;
 export type InsertTrainerPayment = z.infer<typeof insertTrainerPaymentSchema>;
 export type TrainerPaymentInput = z.infer<typeof trainerPaymentInputSchema>;
 export type TrainerPaymentWithUsage = TrainerPayment & { usedSessions: number };
+
+/**
+ * Посещение (attended/late), за которое не списалась сессия абонемента:
+ * ученик должен оплатить тренировку. Долг погашается автоматически при
+ * создании тренером абонемента с достаточным числом сессий.
+ */
+export type UnpaidTraining = {
+  bookingId: string;
+  slotId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  time: string;
+  attendanceStatus: "attended" | "late";
+  attendanceNote: string | null;
+};
 export type StudentPaymentStatus = {
   hasMembership: boolean; // ЧВ за текущий месяц или БВ на дату
   membershipKind: "monthly_cv" | "one_time_bv" | null;
