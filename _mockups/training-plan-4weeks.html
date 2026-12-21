@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тренировочные планы · 4 недели — макет</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Inter, Roboto, sans-serif; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  .anno {
+    position: absolute; z-index: 20;
+    width: 22px; height: 22px; border-radius: 9999px;
+    background: #f59e0b; color: #fff; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,.25);
+  }
+  .check {
+    width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid #cbd5e1;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .check.done { background: #2563eb; border-color: #2563eb; color: #fff; }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-900 p-6">
+
+<div class="max-w-[1240px] mx-auto">
+
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold">Тренировочные планы · цикл 4 недели</h1>
+    <p class="text-sm text-slate-500 mt-1">Без спортивных этапов: просто 4 недели, дни и упражнения. Слева — компьютер, справа — телефон.</p>
+  </header>
+
+  <div class="flex flex-wrap items-start gap-8">
+
+    <!-- ══════════════════ DESKTOP ══════════════════ -->
+    <div class="overflow-x-auto pb-2">
+      <div class="w-[1060px] rounded-xl bg-white shadow-lg ring-1 ring-slate-200 overflow-hidden">
+
+        <div class="flex items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+          <span class="w-3 h-3 rounded-full bg-red-400"></span>
+          <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+          <span class="w-3 h-3 rounded-full bg-green-400"></span>
+          <div class="ml-4 flex-1 max-w-sm rounded-md bg-white border border-slate-200 px-3 py-1 text-xs text-slate-400">
+            raspisanie.onreza.app/plans
+          </div>
+        </div>
+
+        <div class="flex items-center gap-6 px-5 h-12 border-b border-slate-200 bg-white">
+          <span class="font-semibold text-blue-600 text-sm">Расписание</span>
+          <span class="text-sm text-slate-500">Ученики</span>
+          <span class="text-sm font-semibold text-blue-600 border-b-2 border-blue-600 pb-3 pt-3">Планы</span>
+          <span class="text-sm text-slate-500">Настройки</span>
+          <div class="ml-auto flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">КП</span>
+            <span class="text-xs text-slate-500">Тренер</span>
+          </div>
+        </div>
+
+        <div class="flex">
+
+          <!-- students -->
+          <aside class="w-60 border-r border-slate-200 bg-slate-50/60 flex flex-col relative">
+            <span class="anno" style="top:-10px; left:-10px;">1</span>
+            <div class="p-3">
+              <div class="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-400">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                Поиск ученика
+              </div>
+            </div>
+            <div class="px-2 pb-3 space-y-0.5 text-sm">
+
+              <div class="flex items-center gap-2 rounded-md bg-blue-50 ring-1 ring-blue-200 px-2 py-2 cursor-pointer">
+                <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold flex items-center justify-center flex-none">КМ</span>
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-[13px] truncate">Кузнецов Максим</div>
+                  <div class="text-[11px] text-slate-500 truncate">42 года · нед. 2 из 4</div>
+                </div>
+                <span class="text-[10px] font-semibold bg-green-100 text-green-700 rounded-full px-1.5 py-0.5">план</span>
+              </div>
+
+              <div class="flex items-center gap-2 rounded-md hover:bg-white px-2 py-2 cursor-pointer">
+                <span class="w-7 h-7 rounded-full bg-rose-100 text-rose-700 text-[10px] font-semibold flex items-center justify-center flex-none">СА</span>
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-[13px] truncate">Смирнова Аня</div>
+                  <div class="text-[11px] text-slate-500 truncate">9 лет · нед. 2 из 4</div>
+                </div>
+                <span class="text-[10px] font-semibold bg-green-100 text-green-700 rounded-full px-1.5 py-0.5">план</span>
+              </div>
+
+              <div class="flex items-center gap-2 rounded-md hover:bg-white px-2 py-2 cursor-pointer">
+                <span class="w-7 h-7 rounded-full bg-amber-100 text-amber-700 text-[10px] font-semibold flex items-center justify-center flex-none">ОМ</span>
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-[13px] truncate">Орлова Маша</div>
+                  <div class="text-[11px] text-slate-500 truncate">65 лет · нед. 1 из 4</div>
+                </div>
+                <span class="text-[10px] font-semibold bg-green-100 text-green-700 rounded-full px-1.5 py-0.5">план</span>
+              </div>
+
+              <div class="flex items-center gap-2 rounded-md hover:bg-white px-2 py-2 cursor-pointer">
+                <span class="w-7 h-7 rounded-full bg-teal-100 text-teal-700 text-[10px] font-semibold flex items-center justify-center flex-none">ГА</span>
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-[13px] truncate">Гусев Артём</div>
+                  <div class="text-[11px] text-slate-400 truncate">11 лет · плана нет</div>
+                </div>
+                <span class="text-[10px] font-semibold bg-slate-200 text-slate-500 rounded-full px-1.5 py-0.5">—</span>
+              </div>
+
+              <div class="flex items-center gap-2 rounded-md hover:bg-white px-2 py-2 cursor-pointer">
+                <span class="w-7 h-7 rounded-full bg-violet-100 text-violet-700 text-[10px] font-semibold flex items-center justify-center flex-none">ФТ</span>
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-[13px] truncate">Фёдорова Таня</div>
+                  <div class="text-[11px] text-slate-400 truncate">34 года · плана нет</div>
+                </div>
+                <span class="text-[10px] font-semibold bg-slate-200 text-slate-500 rounded-full px-1.5 py-0.5">—</span>
+              </div>
+
+            </div>
+            <div class="mt-auto p-3 border-t border-slate-200">
+              <button class="w-full text-xs font-medium rounded-md border border-dashed border-slate-300 text-slate-500 py-2 hover:bg-white">
+                + Шаблон плана
+              </button>
+            </div>
+          </aside>
+
+          <!-- main -->
+          <main class="flex-1 min-w-0">
+
+            <!-- header -->
+            <div class="px-5 py-3 border-b border-slate-200 flex items-center gap-3 relative">
+              <span class="anno" style="top:-10px; left:-10px;">2</span>
+              <div class="flex items-center gap-1 text-slate-400">
+                <button class="w-7 h-7 rounded-md hover:bg-slate-100 flex items-center justify-center text-lg leading-none">‹</button>
+                <button class="w-7 h-7 rounded-md hover:bg-slate-100 flex items-center justify-center text-lg leading-none">›</button>
+              </div>
+              <span class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">КМ</span>
+              <div class="min-w-0">
+                <div class="font-semibold text-sm leading-tight">Кузнецов Максим</div>
+                <div class="text-xs text-slate-500">42 года · «Здоровье, 2 раза в неделю» · 1–28 декабря</div>
+              </div>
+              <div class="ml-auto flex items-center gap-2">
+                <button class="text-xs font-medium rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50">Шаблон</button>
+                <button class="text-xs font-medium rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50">Копировать цикл</button>
+                <button class="text-xs font-medium rounded-md bg-blue-600 text-white px-3 py-1.5 hover:bg-blue-700">+ Упражнение</button>
+              </div>
+            </div>
+
+            <!-- weeks -->
+            <div class="px-5 pt-4 relative">
+              <span class="anno" style="top:2px; left:8px;">3</span>
+              <div class="flex items-center gap-2">
+                <div class="flex gap-1.5">
+                  <button class="text-xs rounded-md border border-slate-200 px-3 py-1.5 text-slate-600 hover:bg-slate-50">
+                    Нед. 1 <span class="text-slate-400">· 1–7 дек</span>
+                  </button>
+                  <button class="text-xs rounded-md bg-blue-600 text-white px-3 py-1.5 font-medium">
+                    Нед. 2 <span class="text-blue-200">· 8–14 дек</span>
+                  </button>
+                  <button class="text-xs rounded-md border border-slate-200 px-3 py-1.5 text-slate-600 hover:bg-slate-50">
+                    Нед. 3 <span class="text-slate-400">· 15–21 дек</span>
+                  </button>
+                  <button class="text-xs rounded-md border border-slate-200 px-3 py-1.5 text-slate-600 hover:bg-slate-50">
+                    Нед. 4 <span class="text-slate-400">· 22–28 дек</span>
+                  </button>
+                </div>
+                <button class="ml-auto text-[11px] text-blue-600 hover:underline whitespace-nowrap relative">
+                  Копировать неделю →
+                  <span class="anno" style="top:-14px; right:-8px;">4</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- progress -->
+            <div class="px-5 pt-4 relative">
+              <span class="anno" style="top:6px; left:8px;">5</span>
+              <div class="flex items-center gap-3">
+                <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full w-[50%] bg-blue-600 rounded-full"></div>
+                </div>
+                <span class="text-[11px] text-slate-500 whitespace-nowrap">выполнено 4 из 8</span>
+              </div>
+            </div>
+
+            <!-- days -->
+            <div class="p-5 pt-4 space-y-4 relative">
+              <span class="anno" style="top:-4px; left:8px;">6</span>
+
+              <!-- Пн -->
+              <div class="rounded-lg border border-slate-200 overflow-hidden">
+                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 border-b border-slate-200">
+                  <div class="text-xs font-semibold text-slate-700">Понедельник, 8 декабря</div>
+                  <div class="text-[11px] text-slate-400">2 из 3</div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check done">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm text-slate-400 line-through">Приседания с опорой на стул</div>
+                      <div class="text-[11px] text-slate-400">2 подхода × 10</div>
+                    </div>
+                    <span class="text-[10px] bg-green-50 text-green-600 rounded px-1.5 py-0.5">✓ 8.12</span>
+                  </div>
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check done">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm text-slate-400 line-through">Ходьба на месте</div>
+                      <div class="text-[11px] text-slate-400">5 минут · спокойный темп</div>
+                    </div>
+                    <span class="text-[10px] bg-green-50 text-green-600 rounded px-1.5 py-0.5">✓ 8.12</span>
+                  </div>
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check"></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-medium">Растяжка спины и плеч</div>
+                      <div class="text-[11px] text-slate-500">3 минуты · без рывков</div>
+                    </div>
+                    <span class="text-[10px] text-blue-500">видео</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Ср -->
+              <div class="rounded-lg border border-slate-200 overflow-hidden">
+                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 border-b border-slate-200">
+                  <div class="text-xs font-semibold text-slate-700">Среда, 10 декабря</div>
+                  <div class="text-[11px] text-slate-400">2 из 3</div>
+                </div>
+                <div class="divide-y divide-slate-100">
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check done">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm text-slate-400 line-through">Подъём рук с гантелями 1 кг</div>
+                      <div class="text-[11px] text-slate-400">2 подхода × 12</div>
+                    </div>
+                    <span class="text-[10px] bg-green-50 text-green-600 rounded px-1.5 py-0.5">✓ 10.12</span>
+                  </div>
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check done">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm text-slate-400 line-through">Наклоны с опорой</div>
+                      <div class="text-[11px] text-slate-400">2 подхода × 10</div>
+                    </div>
+                    <span class="text-[10px] bg-green-50 text-green-600 rounded px-1.5 py-0.5">✓ 10.12</span>
+                  </div>
+                  <div class="flex items-center gap-3 px-3 py-2">
+                    <span class="check"></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-medium">Дыхательная гимнастика</div>
+                      <div class="text-[11px] text-slate-500">3 минуты</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Пт -->
+              <div class="rounded-lg border border-dashed border-slate-300 bg-slate-50/50 px-3 py-3 text-xs text-slate-400 flex items-center justify-between">
+                <span>Пятница, 12 декабря — упражнений нет</span>
+                <button class="text-blue-600 font-medium hover:underline">+ Добавить</button>
+              </div>
+
+              <!-- note -->
+              <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+                <span class="font-semibold">Заметка:</span> колено правое — глубоко не приседать, при боли остановиться.
+              </div>
+
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ MOBILE ══════════════════ -->
+    <div class="mx-auto">
+      <div class="w-[390px] rounded-[2.2rem] border-8 border-slate-800 bg-white shadow-2xl overflow-hidden relative">
+        <span class="anno" style="top:14px; right:10px;">7</span>
+
+        <div class="flex items-center justify-between px-5 pt-2 pb-1 text-[10px] text-slate-500">
+          <span>9:41</span>
+          <span class="tracking-widest">▮▮▮ ⌁ ▰</span>
+        </div>
+
+        <div class="flex items-center gap-2 px-3 py-2 border-b border-slate-200">
+          <button class="w-8 h-8 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-500">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div class="min-w-0 flex-1 text-center">
+            <div class="text-sm font-semibold leading-tight truncate">Аня Смирнова</div>
+            <div class="text-[10px] text-slate-500">9 лет · неделя 2 из 4</div>
+          </div>
+          <button class="w-8 h-8 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-500">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
+          </button>
+        </div>
+
+        <!-- weeks -->
+        <div class="px-3 pt-3">
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar text-[11px] pb-1">
+            <span class="whitespace-nowrap px-2.5 py-1 rounded-md border border-slate-200 text-slate-600">Нед. 1</span>
+            <span class="whitespace-nowrap px-2.5 py-1 rounded-md bg-blue-600 text-white font-medium">Нед. 2 · 8–14 дек</span>
+            <span class="whitespace-nowrap px-2.5 py-1 rounded-md border border-slate-200 text-slate-600">Нед. 3</span>
+            <span class="whitespace-nowrap px-2.5 py-1 rounded-md border border-slate-200 text-slate-600">Нед. 4</span>
+          </div>
+        </div>
+
+        <div class="px-4 pt-3">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+              <div class="h-full w-[40%] bg-blue-600 rounded-full"></div>
+            </div>
+            <span class="text-[10px] text-slate-500 whitespace-nowrap">2 / 5</span>
+          </div>
+        </div>
+
+        <div class="p-3 space-y-3 h-[440px] overflow-y-auto no-scrollbar">
+
+          <div class="rounded-lg border border-slate-200 overflow-hidden">
+            <div class="flex items-center justify-between bg-slate-50 px-3 py-1.5 border-b border-slate-200">
+              <span class="text-[11px] font-semibold text-slate-700">Пн · 8 дек</span>
+              <span class="text-[10px] text-slate-400">2 из 3</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+              <div class="flex items-center gap-2.5 px-3 py-2.5">
+                <span class="check done" style="width:18px;height:18px;">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] text-slate-400 line-through">Игра с мячом</div>
+                  <div class="text-[10px] text-slate-400">5 минут</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 px-3 py-2.5">
+                <span class="check done" style="width:18px;height:18px;">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="m5 13 4 4L19 7"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] text-slate-400 line-through">Прыжки на скакалке</div>
+                  <div class="text-[10px] text-slate-400">3 подхода × 20</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 px-3 py-2.5">
+                <span class="check" style="width:18px;height:18px;"></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium">Стойка на одной ноге</div>
+                  <div class="text-[10px] text-slate-500">3 × 20 сек</div>
+                </div>
+                <span class="text-[10px] text-blue-500">видео</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-slate-200 overflow-hidden">
+            <div class="flex items-center justify-between bg-slate-50 px-3 py-1.5 border-b border-slate-200">
+              <span class="text-[11px] font-semibold text-slate-700">Ср · 10 дек</span>
+              <span class="text-[10px] text-slate-400">0 из 2</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+              <div class="flex items-center gap-2.5 px-3 py-2.5">
+                <span class="check" style="width:18px;height:18px;"></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium">Полоса препятствий</div>
+                  <div class="text-[10px] text-slate-500">5 минут</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 px-3 py-2.5">
+                <span class="check" style="width:18px;height:18px;"></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium">Наклоны вперёд</div>
+                  <div class="text-[10px] text-slate-500">2 подхода × 10</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[10px] text-amber-800">
+            <span class="font-semibold">Тренер:</span> если устала — можно сократить, главное регулярность.
+          </div>
+
+          <div class="h-2"></div>
+        </div>
+
+        <div class="flex items-center justify-around border-t border-slate-200 px-2 py-1.5 text-[10px] text-slate-400 bg-white">
+          <div class="flex flex-col items-center gap-0.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18"/></svg>
+            Расписание
+          </div>
+          <div class="flex flex-col items-center gap-0.5 text-blue-600 font-medium">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+            Мой план
+          </div>
+          <div class="flex flex-col items-center gap-0.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a7.9 7.9 0 0 0 .1-6l2-1.2-2-3.4-2 1.2a8 8 0 0 0-5.2-3V0h-4v2.6a8 8 0 0 0-5.2 3l-2-1.2-2 3.4 2 1.2a7.9 7.9 0 0 0 .1 6"/></svg>
+            Профиль
+          </div>
+        </div>
+      </div>
+
+      <p class="text-center text-[11px] text-slate-500 mt-3">Телефон · ученик (или его родитель) видит тот же план</p>
+    </div>
+
+  </div>
+
+  <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-[1060px]">
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">1</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Список учеников.</span> Возраст вместо спортивных деталей. Видно, кому план не составлен.</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">2</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Шапка цикла.</span> Название, даты 4 недель, «Шаблон», «Копировать цикл». Стрелки ‹ › листают учеников.</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">3</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">4 недели.</span> Единственный переключатель. Никаких этапов и фаз.</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">4</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Копировать неделю.</span> Неделя 2 → 3 одним кликом, потом поправить нагрузку. Экономит основное время.</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">5</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Прогресс.</span> Сколько отмечено. Для здоровья не обязателен — можно скрыть.</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">6</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Упражнения.</span> Либо «2 подхода × 10», либо время: «ходьба 5 минут». Дни без упражнений — пунктиром с «+ Добавить».</p>
+    </div>
+
+    <div class="rounded-lg bg-white border border-slate-200 p-3 flex gap-3">
+      <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center flex-none">7</span>
+      <p class="text-xs text-slate-600"><span class="font-semibold text-slate-900">Телефон.</span> Крупные строки, отметка одним тапом. У ребёнка план открывает родитель.</p>
+    </div>
+
+  </div>
+
+  <p class="text-[11px] text-slate-400 mt-8 mb-4">Черновой прототип. Данные вымышленные.</p>
+</div>
+
+</body>
+</html>

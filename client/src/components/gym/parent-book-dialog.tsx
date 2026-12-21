@@ -6,10 +6,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader2 } from "lucide-react";
 import type { User } from "@shared/schema";
 import { MembershipBlockedButton } from "@/components/gym/membership-blocked-button";
-import { useStudentPaymentStatus } from "@/components/gym/booking-payment-badges";
-import { isMembershipBookingBlocked } from "@shared/membership-grace";
-import { shouldShowMembershipBadge } from "@/lib/utils-gym";
-import { MEMBERSHIP_BOOKING_BLOCK_MESSAGE } from "@shared/membership-booking";
+import { useStudentPaymentStatus, useStudentUnpaidTrainings } from "@/components/gym/booking-payment-badges";
+import { isMembershipBookingBlocked, isUnpaidTrainingsBookingBlocked } from "@shared/membership-grace";
+import { shouldShowMembershipBadge, shouldShowTrainerPaymentBadge } from "@/lib/utils-gym";
+import {
+  MEMBERSHIP_BOOKING_BLOCK_MESSAGE,
+  UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE,
+} from "@shared/membership-booking";
 
 interface ParentBookDialogProps {
   open: boolean;
@@ -69,9 +72,21 @@ export function ParentBookDialog({
   const blockedByMembership =
     showMembershipBadge &&
     isMembershipBookingBlocked(selectedPaymentStatus);
+  // Неоплаченные тренировки выбранного ученика блокируют запись.
+  const debtCheck =
+    open && !!selectedStudent && shouldShowTrainerPaymentBadge(selectedStudent);
+  const { data: selectedUnpaid } = useStudentUnpaidTrainings(
+    debtCheck ? selectedId : undefined,
+    debtCheck,
+  );
+  const blockedByDebt = debtCheck && isUnpaidTrainingsBookingBlocked(selectedUnpaid?.count);
+  const blockedByPayment = blockedByMembership || blockedByDebt;
+  const blockMessage = blockedByDebt
+    ? UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE
+    : MEMBERSHIP_BOOKING_BLOCK_MESSAGE;
 
   const handleConfirm = () => {
-    if (!selectedId || blockedByMembership) return;
+    if (!selectedId || blockedByPayment) return;
     onConfirm(selectedId);
   };
 
@@ -114,8 +129,8 @@ export function ParentBookDialog({
             </Button>
             <MembershipBlockedButton
               className="flex-1"
-              membershipBlocked={blockedByMembership}
-              membershipMessage={MEMBERSHIP_BOOKING_BLOCK_MESSAGE}
+              membershipBlocked={blockedByPayment}
+              membershipMessage={blockMessage}
               onClick={handleConfirm}
               disabled={loading || !selectedId}
             >

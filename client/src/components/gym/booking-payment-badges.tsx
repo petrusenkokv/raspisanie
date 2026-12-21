@@ -5,7 +5,35 @@ import { Wallet, Dumbbell } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { apiRequest } from "@/lib/queryClient";
 import { useGymStore } from "@/store/gym-store";
-import type { StudentPaymentStatus } from "@shared/schema";
+import type { StudentPaymentStatus, UnpaidTraining } from "@shared/schema";
+
+export type UnpaidTrainingsResponse = {
+  items: UnpaidTraining[];
+  count: number;
+  pricePerSessionRub: number;
+  totalRub: number;
+  customPriceRub: number | null;
+};
+
+/**
+ * Неоплаченные тренировки ученика (посещения attended/late без списанной
+ * сессии абонемента). Пока список не пуст — ученик не может записаться.
+ */
+export function useStudentUnpaidTrainings(
+  studentId: string | undefined,
+  enabled = true,
+) {
+  return useQuery<UnpaidTrainingsResponse>({
+    queryKey: ["/api/student/unpaid-trainings", studentId],
+    queryFn: async () => {
+      const r = await apiRequest("GET", `/api/student/unpaid-trainings/${studentId}`);
+      return r.json();
+    },
+    staleTime: 30_000,
+    retry: 1,
+    enabled: Boolean(studentId && enabled),
+  });
+}
 
 export function useStudentPaymentStatus(
   studentId: string | undefined,

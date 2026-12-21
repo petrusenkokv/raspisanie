@@ -23,12 +23,13 @@ import {
   shouldShowTrainerPaymentBadge,
   hasIndividualTrainingBookings,
 } from "@/lib/utils-gym";
-import { BookingPaymentBadges, useStudentPaymentStatus } from "./booking-payment-badges";
-import { isMembershipActionBlocked, isMembershipBookingBlocked } from "@shared/membership-grace";
+import { BookingPaymentBadges, useStudentPaymentStatus, useStudentUnpaidTrainings } from "./booking-payment-badges";
+import { isMembershipActionBlocked, isMembershipBookingBlocked, isUnpaidTrainingsBookingBlocked } from "@shared/membership-grace";
 import { MembershipBlockedButton } from "./membership-blocked-button";
 import {
   MEMBERSHIP_BOOKING_BLOCK_MESSAGE,
   MEMBERSHIP_CANCEL_BLOCK_MESSAGE,
+  UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE,
 } from "@shared/membership-booking";
 import {
   monthDayStudentTooltip,
@@ -719,6 +720,17 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
   const blockedByMembership =
     showSelfMembershipBadge &&
     isMembershipBookingBlocked(selfPaymentStatus);
+  // Неоплаченные тренировки блокируют запись ученика за себя.
+  const selfBookingCheck = !!currentUser && !isTrainer && isDirectSelfBooking;
+  const { data: selfUnpaid } = useStudentUnpaidTrainings(
+    selfBookingCheck ? currentUser?.id : undefined,
+    selfBookingCheck,
+  );
+  const blockedByDebt = selfBookingCheck && isUnpaidTrainingsBookingBlocked(selfUnpaid?.count);
+  const selfBookingBlocked = blockedByMembership || blockedByDebt;
+  const selfBookingBlockedMessage = blockedByDebt
+    ? UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE
+    : MEMBERSHIP_BOOKING_BLOCK_MESSAGE;
   const bookingMembershipCheck = userBooking
     ? shouldShowMembershipBadge(userBooking.student)
     : false;
@@ -1042,8 +1054,8 @@ function WeekCell({ timeSlot, currentUser, isTrainer, onBook, onCancel, onConfir
                 <MembershipBlockedButton
                   className="w-full"
                   size="sm"
-                  membershipBlocked={blockedByMembership}
-                  membershipMessage={MEMBERSHIP_BOOKING_BLOCK_MESSAGE}
+                  membershipBlocked={selfBookingBlocked}
+                  membershipMessage={selfBookingBlockedMessage}
                   onClick={() => { onBook(timeSlot.id); setOpen(false); }}
                   disabled={tooLateToBook}
                   title={

@@ -7,9 +7,12 @@ import { Clock, Users, LogIn, UserPlus, X, Check, Lock, Unlock, Pencil, RotateCc
 import { RescheduleDialog } from "./reschedule-dialog";
 import { Input } from "@/components/ui/input";
 import { type TimeSlotWithBookings, type AttendanceStatus } from "@shared/schema";
-import { BookingPaymentBadges, useStudentPaymentStatus } from "./booking-payment-badges";
-import { isMembershipBookingBlocked } from "@shared/membership-grace";
-import { MEMBERSHIP_BOOKING_BLOCK_MESSAGE } from "@shared/membership-booking";
+import { BookingPaymentBadges, useStudentPaymentStatus, useStudentUnpaidTrainings } from "./booking-payment-badges";
+import { isMembershipBookingBlocked, isUnpaidTrainingsBookingBlocked } from "@shared/membership-grace";
+import {
+  MEMBERSHIP_BOOKING_BLOCK_MESSAGE,
+  UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE,
+} from "@shared/membership-booking";
 import { useGymStore } from "@/store/gym-store";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -152,6 +155,7 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students"] });
       queryClient.invalidateQueries({ queryKey: ["payment-status"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/unmarked-bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/student/unpaid-trainings"] });
     },
     onError: (e: any) => toast({ title: "Ошибка", description: e?.message, variant: "destructive" }),
   });
@@ -255,6 +259,17 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
   const blockedByMembership =
     showSelfMembershipBadge &&
     isMembershipBookingBlocked(selfPaymentStatus);
+  // Неоплаченные тренировки блокируют запись ученика за себя.
+  const selfBookingCheck = !!currentUser && !isTrainer() && isDirectSelfBooking && !isBlocked;
+  const { data: selfUnpaid } = useStudentUnpaidTrainings(
+    selfBookingCheck ? currentUser?.id : undefined,
+    selfBookingCheck,
+  );
+  const blockedByDebt = selfBookingCheck && isUnpaidTrainingsBookingBlocked(selfUnpaid?.count);
+  const bookingBlocked = blockedByMembership || blockedByDebt;
+  const bookingBlockedMessage = blockedByDebt
+    ? UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE
+    : MEMBERSHIP_BOOKING_BLOCK_MESSAGE;
   const studentFillLevel = getStudentSlotFillLevel(
     isBlocked,
     isFull,
@@ -719,8 +734,8 @@ export function TimeSlot({ timeSlot, onBook, onCancel, onConfirm, onLoginRequest
                     onClick={() => onBook(timeSlot.id)}
                     className="h-8 px-4 text-xs sm:text-sm sm:h-9 sm:w-full sm:flex-1 ml-auto sm:ml-0 shrink-0"
                     size="sm"
-                    membershipBlocked={blockedByMembership}
-                    membershipMessage={MEMBERSHIP_BOOKING_BLOCK_MESSAGE}
+                    membershipBlocked={bookingBlocked}
+                    membershipMessage={bookingBlockedMessage}
                     disabled={tooLateToBook}
                     title={
                       tooLateToBook

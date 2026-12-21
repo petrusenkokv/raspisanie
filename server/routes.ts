@@ -39,6 +39,7 @@ import {
   MEMBERSHIP_BOOKING_BLOCK_MESSAGE,
   MEMBERSHIP_CANCEL_BLOCK_MESSAGE,
   MEMBERSHIP_RESCHEDULE_BLOCK_MESSAGE,
+  UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE,
 } from "@shared/membership-booking";
 import {
   asIndividualSlotConflict,
@@ -1482,6 +1483,13 @@ export async function registerRoutes(
       }
 
       if (!isSessionTrainer(req)) {
+        // Неоплаченные тренировки (долг тренеру) блокируют новую запись.
+        const unpaidTrainings = await storage.getUnpaidTrainings(studentId);
+        if (unpaidTrainings.length > 0) {
+          return res.status(403).json({
+            message: UNPAID_TRAININGS_BOOKING_BLOCK_MESSAGE,
+          });
+        }
         const payStatus = await storage.getStudentPaymentStatus(studentId, targetSlot.date);
         if (!payStatus.membershipBookingAllowed) {
           return res.status(403).json({

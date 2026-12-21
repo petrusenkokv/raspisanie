@@ -20,3 +20,13 @@ export function isMembershipActionBlocked(
 ): boolean {
   return status !== undefined && !status.hasMembership;
 }
+
+/**
+ * Нельзя записаться, пока у ученика есть неоплаченные тренировки
+ * (посещения attended/late, не покрытые абонементом).
+ */
+export function isUnpaidTrainingsBookingBlocked(
+  unpaidCount: number | null | undefined,
+): boolean {
+  return (unpaidCount ?? 0) > 0;
+}

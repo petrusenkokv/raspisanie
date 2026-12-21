@@ -17,8 +17,8 @@ import {
 } from "@/lib/slot-availability-ui";
 import { CalendarCellHint, type CalendarCellHintLevel } from "./calendar-cell-hint";
 import { SlotSessionPrice } from "./slot-session-price";
-import { BookingPaymentBadges, useStudentPaymentStatus } from "./booking-payment-badges";
-import { isMembershipBookingBlocked } from "@shared/membership-grace";
+import { BookingPaymentBadges, useStudentPaymentStatus, useStudentUnpaidTrainings } from "./booking-payment-badges";
+import { isMembershipBookingBlocked, isUnpaidTrainingsBookingBlocked } from "@shared/membership-grace";
 import { TimeSlot } from "./time-slot";
 import {
   Sheet,
@@ -116,6 +116,13 @@ export function DaySlotRow({
   const blockedByMembership =
     showSelfMembershipBadge &&
     isMembershipBookingBlocked(selfPaymentStatus);
+  // Неоплаченные тренировки блокируют запись ученика за себя.
+  const selfBookingCheck = !!currentUser && !isTrainer() && currentUser.role === "student";
+  const { data: selfUnpaid } = useStudentUnpaidTrainings(
+    selfBookingCheck ? currentUser?.id : undefined,
+    selfBookingCheck,
+  );
+  const blockedByDebt = selfBookingCheck && isUnpaidTrainingsBookingBlocked(selfUnpaid?.count);
 
   const fillLevel = getStudentSlotFillLevel(isBlocked, isFull, allActiveBookings.length);
   const hintLevel: CalendarCellHintLevel = useMemo(() => {
@@ -164,6 +171,7 @@ export function DaySlotRow({
     }
     if (isFull) return "Занято";
     if (tooLateToBook) return "Запись закрыта";
+    if (blockedByDebt) return "Нет оплаты тренеру";
     if (blockedByMembership) return "Нет ЧВ · записаться";
     if (isGuest) return "Войти и записаться";
     return "Записаться";
