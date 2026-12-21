@@ -85,6 +85,7 @@ export function StudentAccountSection({
     count: number;
     pricePerSessionRub: number;
     totalRub: number;
+    customPriceRub: number | null;
   }>({
     queryKey: ["/api/student/unpaid-trainings", userId],
     queryFn: async () => {
@@ -218,6 +219,11 @@ export function StudentAccountSection({
             )}
           </div>
           <p className="text-[11px] text-gray-500">
+            {(unpaidData?.pricePerSessionRub ?? 0) > 0 && (
+              <>
+                Цена за тренировку: {(unpaidData?.pricePerSessionRub ?? 0).toLocaleString("ru-RU")} ₽.{" "}
+              </>
+            )}
             Оплатите тренировки тренеру — после подтверждения тренером неоплата погасится автоматически.
           </p>
         </div>

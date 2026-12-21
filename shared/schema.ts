@@ -57,6 +57,9 @@ export const users = pgTable("users", {
   isPendingApproval: boolean("is_pending_approval").notNull().default(false), // true = self-registered, awaiting trainer approval
   // true = ученик (или тренер за него) выбрал индивидуальные тренировки (цена individualTrainingPriceRub)
   wantsIndividualTraining: boolean("wants_individual_training").notNull().default(false),
+  // Индивидуальная цена тренировки для ученика (задаёт тренер).
+  // null = цена по общей тарифной шкале; используется при расчёте суммы неоплаченных тренировок.
+  customSessionPriceRub: integer("custom_session_price_rub"),
   welcomeShown: boolean("welcome_shown").notNull().default(false), // true = student has seen trainer welcome message
   cvRestartDate: text("cv_restart_date"), // YYYY-MM-DD; when set, ignore ЧВ payments before this date
   role: text("role").notNull().default("student"), // "student" | "trainer" | "parent"

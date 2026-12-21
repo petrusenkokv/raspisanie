@@ -1078,6 +1078,7 @@ function StudentCardDialog({ studentId, open, onOpenChange }: StudentCardDialogP
         motherPhone: s.motherPhone || "",
         fatherFullName: s.fatherFullName || "",
         fatherPhone: s.fatherPhone || "",
+        customSessionPriceRub: s.customSessionPriceRub != null ? String(s.customSessionPriceRub) : "",
       });
       setEditing(false);
     }
@@ -1091,6 +1092,9 @@ function StudentCardDialog({ studentId, open, onOpenChange }: StudentCardDialogP
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trainer/students", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/trainer/students", studentId, "unpaid-trainings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/student/unpaid-trainings", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", studentId, "account-summary"] });
       queryClient.invalidateQueries({ queryKey: ["payment-status"] });
       toast({ title: "Сохранено" });
       setEditing(false);
@@ -1494,7 +1498,7 @@ function StudentCardDialog({ studentId, open, onOpenChange }: StudentCardDialogP
               hint="Отметьте документы, подписанные на бумаге. Это не одобряет регистрацию — для этого используйте кнопку выше или галочку в списке."
             />
             <AttendanceSection studentId={student.id} />
-            <PaymentsSection studentId={student.id} />
+            <PaymentsSection studentId={student.id} onEditPrice={() => setEditing(true)} />
             <SickLeaveSection student={student} />
             <RecurringBookingsPanel studentId={student.id} />
             <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
@@ -1629,6 +1633,22 @@ function StudentCardDialog({ studentId, open, onOpenChange }: StudentCardDialogP
                 />
                 <span className="text-sm leading-tight">Не требовать оплату тренеру</span>
               </label>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-session-price">Индивидуальная цена тренировки, ₽</Label>
+              <Input
+                id="custom-session-price"
+                type="number"
+                min={0}
+                step={10}
+                value={form.customSessionPriceRub ?? ""}
+                onChange={(e) => setForm({ ...form, customSessionPriceRub: e.target.value })}
+                placeholder="По общему тарифу"
+                data-testid="input-custom-session-price"
+              />
+              <p className="text-[11px] text-gray-500">
+                Цена для этого ученика при расчёте неоплаченных тренировок. Пусто — по общей тарифной шкале.
+              </p>
             </div>
             {age !== null && age < 18 && (
               <LegalRepresentativesFields
@@ -1976,7 +1996,7 @@ function monthLabel(yyyymm: string): string {
   return format(new Date(y, m - 1, 1), "LLLL yyyy", { locale: ru });
 }
 
-function PaymentsSection({ studentId }: { studentId: string }) {
+function PaymentsSection({ studentId, onEditPrice }: { studentId: string; onEditPrice?: () => void }) {
   return (
     <div className="border rounded p-3 space-y-3 min-w-0 overflow-hidden">
       <p className="font-medium text-sm flex items-center gap-2">
@@ -1984,7 +2004,7 @@ function PaymentsSection({ studentId }: { studentId: string }) {
         Оплаты
       </p>
       <MembershipSubsection studentId={studentId} />
-      <TrainerSubscriptionSubsection studentId={studentId} />
+      <TrainerSubscriptionSubsection studentId={studentId} onEditPrice={onEditPrice} />
     </div>
   );
 }
@@ -2188,7 +2208,7 @@ function MembershipSubsection({ studentId }: { studentId: string }) {
   );
 }
 
-function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
+function TrainerSubscriptionSubsection({ studentId, onEditPrice }: { studentId: string; onEditPrice?: () => void }) {
   const { toast } = useToast();
   const [type, setType] = useState<TrainerPaymentType>("monthly");
   const [totalSessions, setTotalSessions] = useState<number>(8);
@@ -2239,6 +2259,7 @@ function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
     count: number;
     pricePerSessionRub: number;
     totalRub: number;
+    customPriceRub: number | null;
   }>({
     queryKey: ["/api/trainer/students", studentId, "unpaid-trainings"],
     queryFn: async () => {
@@ -2371,6 +2392,26 @@ function TrainerSubscriptionSubsection({ studentId }: { studentId: string }) {
               </span>
             )}
           </div>
+          <p className="text-[11px] text-red-600/90 dark:text-red-400/90">
+            Цена за тренировку:{" "}
+            <span className="font-medium">
+              {(unpaidData?.pricePerSessionRub ?? 0).toLocaleString("ru-RU")} ₽
+            </span>
+            {unpaidData?.customPriceRub != null
+              ? " (индивидуальная цена ученика)"
+              : " (по общему тарифу)"}
+            {" · "}
+            {onEditPrice && (
+              <button
+                type="button"
+                className="underline hover:no-underline"
+                onClick={onEditPrice}
+                data-testid="button-edit-custom-price"
+              >
+                изменить
+              </button>
+            )}
+          </p>
           <div className="text-[11px] text-red-600 dark:text-red-400 space-y-0.5">
             {(unpaidData?.items ?? []).slice(0, 8).map((d) => (
               <div key={d.bookingId} className="flex items-center justify-between gap-2">

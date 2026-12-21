@@ -2161,7 +2161,7 @@ export async function registerRoutes(
       if (user.role === "trainer") return res.status(400).json({ message: "Нельзя редактировать тренера здесь" });
 
       const { phone, firstName, lastName, middleName, birthDate, trainerNotes, exemptMembership, exemptTrainerPayment,
-        motherFullName, motherPhone, fatherFullName, fatherPhone,
+        motherFullName, motherPhone, fatherFullName, fatherPhone, customSessionPriceRub,
       } = req.body;
       const updates: any = {};
       if (phone !== undefined) {
@@ -2190,6 +2190,14 @@ export async function registerRoutes(
       if (trainerNotes !== undefined) updates.trainerNotes = trainerNotes ? String(trainerNotes) : null;
       if (exemptMembership !== undefined) updates.exemptMembership = !!exemptMembership;
       if (exemptTrainerPayment !== undefined) updates.exemptTrainerPayment = !!exemptTrainerPayment;
+      if (customSessionPriceRub !== undefined) {
+        const raw = customSessionPriceRub;
+        const price = raw === null || raw === "" ? null : Math.max(0, Math.floor(Number(raw) || 0));
+        if (price !== null && !Number.isFinite(price)) {
+          return res.status(400).json({ message: "Некорректная цена за тренировку" });
+        }
+        updates.customSessionPriceRub = price;
+      }
 
       const repFieldsProvided =
         motherFullName !== undefined ||
@@ -3002,16 +3010,23 @@ export async function registerRoutes(
 
   // ----- Неоплаченные тренировки (долги за посещения) -----
 
-  /** Список неоплаченных посещений + справочная цена тренировки и сумма долга. */
+  /**
+   * Список неоплаченных посещений + цена тренировки и сумма долга.
+   * Цена: индивидуальная цена ученика (задаёт тренер), иначе — текущий тариф.
+   */
   async function sendUnpaidTrainings(res: any, studentId: string): Promise<void> {
     const items = await storage.getUnpaidTrainings(studentId);
+    const user = await storage.getUser(studentId);
     const summary = await storage.getStudentAccountSummary(studentId, moscowDateString());
-    const pricePerSessionRub = summary?.sessionPrice.totalPriceRub ?? 0;
+    const customPrice = user?.customSessionPriceRub;
+    const pricePerSessionRub =
+      customPrice != null ? customPrice : summary?.sessionPrice.totalPriceRub ?? 0;
     res.json({
       items,
       count: items.length,
       pricePerSessionRub,
       totalRub: items.length * pricePerSessionRub,
+      customPriceRub: customPrice ?? null,
     });
   }
 

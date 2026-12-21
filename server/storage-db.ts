@@ -456,6 +456,7 @@ export class DbStorage implements IStorage {
   async ensurePricingSchema(): Promise<void> {
     try {
       await db.execute(drizzleSql`ALTER TABLE users ADD COLUMN IF NOT EXISTS wants_individual_training boolean NOT NULL DEFAULT false`);
+      await db.execute(drizzleSql`ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_session_price_rub integer`);
     } catch { /* ignore */ }
     try {
       await db.execute(drizzleSql`ALTER TABLE trainer_settings ADD COLUMN IF NOT EXISTS pricing_tiers text NOT NULL DEFAULT '[]'`);
