@@ -249,6 +249,7 @@ export class DbStorage implements IStorage {
   private recurringExceptionsSchemaReady = false;
   private blockedPeriodsSchemaReady = false;
   private bookingCancelSourceSchemaReady = false;
+  private paidOutsideSubscriptionSchemaReady = false;
   private servicesDocsSchemaReady = false;
   private sickPeriodsSchemaReady = false;
   private pushSubscriptionsSchemaReady = false;
@@ -344,6 +345,23 @@ export class DbStorage implements IStorage {
         ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_source text
       `);
       this.bookingCancelSourceSchemaReady = true;
+    } catch {
+      // ignore schema race/fallback issues
+    }
+  }
+
+  /**
+   * bookings.paid_outside_subscription — отметка «посещение оплачено тренеру
+   * вне абонемента». Такие посещения не считаются неоплаченными (долгом) и не
+   * блокируют запись ученика.
+   */
+  private async ensurePaidOutsideSubscriptionSchema(): Promise<void> {
+    if (this.paidOutsideSubscriptionSchemaReady) return;
+    try {
+      await db.execute(drizzleSql`
+        ALTER TABLE bookings ADD COLUMN IF NOT EXISTS paid_outside_subscription boolean NOT NULL DEFAULT false
+      `);
+      this.paidOutsideSubscriptionSchemaReady = true;
     } catch {
       // ignore schema race/fallback issues
     }
@@ -559,6 +577,8 @@ export class DbStorage implements IStorage {
     } catch { /* ignore */ }
     // Отметка «отменено блокировкой» — нужна для авто-восстановления записей.
     await this.ensureBookingCancelSourceSchema();
+    // Отметка «оплачено вне абонемента» — чтобы оплаченные посещения не считались долгом.
+    await this.ensurePaidOutsideSubscriptionSchema();
     try {
       await db.execute(drizzleSql`
         CREATE TABLE IF NOT EXISTS parent_children (
@@ -3181,6 +3201,7 @@ export class DbStorage implements IStorage {
           eq(bookings.studentId, studentId),
           inArray(bookings.attendanceStatus, ["attended", "late"]),
           isNull(bookings.consumedTrainerPaymentId),
+          eq(bookings.paidOutsideSubscription, false),
           ne(bookings.status, "cancelled"),
           eq(timeSlots.isIntroductory, false),
         ),

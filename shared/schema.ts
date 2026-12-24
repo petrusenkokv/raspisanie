@@ -217,6 +217,9 @@ export const bookings = pgTable("bookings", {
   // такую запись можно автоматически восстановить при снятии блокировки.
   // null = отменено учеником/тренером вручную — восстановление запрещено.
   cancelSource: text("cancel_source"),
+  // Посещение оплачено тренеру вне абонемента (подтверждено тренером) —
+  // не считается неоплаченной тренировкой (долгом).
+  paidOutsideSubscription: boolean("paid_outside_subscription").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
   confirmedAt: timestamp("confirmed_at"),
   cancelledAt: timestamp("cancelled_at"),

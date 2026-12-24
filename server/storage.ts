@@ -1196,6 +1196,7 @@ export class MemStorage implements IStorage {
       attendanceMarkedAt: null,
       consumedTrainerPaymentId: null,
       cancelSource: null,
+      paidOutsideSubscription: false,
       createdAt: new Date(),
       confirmedAt: status === "confirmed" ? new Date() : null,
       cancelledAt: null
@@ -1748,6 +1749,7 @@ export class MemStorage implements IStorage {
       if (b.status === "cancelled") continue;
       if (b.attendanceStatus !== "attended" && b.attendanceStatus !== "late") continue;
       if (b.consumedTrainerPaymentId) continue;
+      if (b.paidOutsideSubscription) continue;
       const slot = this.timeSlots.get(b.timeSlotId);
       if (!slot || slot.isIntroductory) continue;
       items.push({
@@ -2645,6 +2647,7 @@ export class MemStorage implements IStorage {
           attendanceMarkedAt: null,
           consumedTrainerPaymentId: null,
           cancelSource: null,
+          paidOutsideSubscription: false,
           createdAt: new Date(),
           confirmedAt: new Date(),
           cancelledAt: null,

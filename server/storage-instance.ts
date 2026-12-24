@@ -91,11 +91,20 @@ async function initStorage() {
   const cancelSourceMigration = (storage as any).ensureBookingCancelSourceSchema?.()?.catch((err: any) => {
     console.error("[storage] bookings.cancel_source ensure failed:", err);
   });
+  // bookings.paid_outside_subscription — «посещение оплачено вне абонемента»,
+  // чтобы оплаченные тренером дни не считались неоплаченными.
+  const paidOutsideMigration = (storage as any).ensurePaidOutsideSubscriptionSchema?.()?.catch((err: any) => {
+    console.error("[storage] bookings.paid_outside_subscription ensure failed:", err);
+  });
   const startupDeadline = new Promise<void>((resolve) =>
     setTimeout(resolve, 3000),
   );
   await Promise.race([
-    Promise.all([pricingMigration ?? Promise.resolve(), cancelSourceMigration ?? Promise.resolve()]),
+    Promise.all([
+      pricingMigration ?? Promise.resolve(),
+      cancelSourceMigration ?? Promise.resolve(),
+      paidOutsideMigration ?? Promise.resolve(),
+    ]),
     startupDeadline,
   ]);
 
