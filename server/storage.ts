@@ -2163,10 +2163,9 @@ export class MemStorage implements IStorage {
   }
 
   async getScheduleForDate(date: string): Promise<DaySchedule> {
-    const hasAny = Array.from(this.timeSlots.values()).some(s => s.date === date);
-    if (!hasAny) {
-      this.generateTimeSlotsForDate(date);
-    }
+    // Часы шаблона досоздаются всегда: часть слотов могла появиться только из
+    // постоянных записей, и остальные часы дня иначе не создаются.
+    this.generateTimeSlotsForDate(date);
     this.repairScheduleIntegrity(date);
     const timeSlots = await this.getTimeSlotsByDate(date);
     return {
@@ -2585,6 +2584,7 @@ export class MemStorage implements IStorage {
           continue;
         }
         this.dedupeTimeSlotsForDate(dateStr);
+        this.generateTimeSlotsForDate(dateStr);
         if (!isWorkingHour(this.settings.weeklyTemplate, dateStr, rule.hour)) {
           skipped++;
           continue;

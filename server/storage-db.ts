@@ -624,14 +624,11 @@ export class DbStorage implements IStorage {
         },
       ]);
     }
-    // Ensure time slots exist for next 30 days (skip when already seeded — faster local startup)
-    const [{ slotCount }] = await db
-      .select({ slotCount: drizzleSql<number>`count(*)::int` })
-      .from(timeSlots);
-    if ((slotCount ?? 0) < 50) {
+    // Ensure time slots exist for the next 60 days (идемпотентно: создаются только недостающие часы)
+    {
       const settings = await this.loadSettings();
       const today = new Date();
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 60; i++) {
         const d = new Date(today);
         d.setDate(today.getDate() + i);
         await this.generateTimeSlotsForDate(localDateStr(d), settings);
@@ -2115,10 +2112,10 @@ export class DbStorage implements IStorage {
     await this.ensureIntroductoryColumn();
     const settings = await this.loadSettings();
     await this.ensureRecurringSlotsForDate(date, settings);
-    const existing = await db.select().from(timeSlots).where(eq(timeSlots.date, date)).limit(1);
-    if (existing.length === 0) {
-      await this.generateTimeSlotsForDate(date, settings);
-    }
+    // Часы шаблона должны существовать всегда. Часть слотов могла появиться только
+    // из постоянных записей (materialize/ensureSlot) — тогда остальные часы дня
+    // иначе не создаются и запись на них недоступна.
+    await this.generateTimeSlotsForDate(date, settings);
     await this.repairScheduleIntegrity(date);
     const slotRows = await db.select().from(timeSlots).where(eq(timeSlots.date, date)).orderBy(asc(timeSlots.time));
     const enriched = await this.enrichSlots(slotRows.map(normalizeSlot));
@@ -2137,20 +2134,10 @@ export class DbStorage implements IStorage {
     const settings = await this.loadSettings();
     // Load recurring rules once for the entire date range to avoid N queries
     const allRecurringRules = await db.select().from(recurringBookings);
-    const existingDates = await db
-      .selectDistinct({ date: timeSlots.date })
-      .from(timeSlots)
-      .where(inArray(timeSlots.date, dates));
-    const existingDateSet = new Set(
-      existingDates.map((row) =>
-        typeof row.date === "object" ? localDateStr(row.date as Date) : String(row.date),
-      ),
-    );
     for (const date of dates) {
       await this.ensureRecurringSlotsForDate(date, settings, allRecurringRules);
-      if (!existingDateSet.has(date)) {
-        await this.generateTimeSlotsForDate(date, settings);
-      }
+      // Досоздаём часы шаблона: наличие части слотов за дату не означает, что день создан.
+      await this.generateTimeSlotsForDate(date, settings);
     }
 
     const rangeSlots = await db.select().from(timeSlots)
@@ -2506,6 +2493,8 @@ export class DbStorage implements IStorage {
         }
         if (!preparedDates.has(dateStr)) {
           await this.dedupeTimeSlotsForDate(dateStr);
+          // День должен получить все часы шаблона, а не только часы постоянных записей.
+          await this.generateTimeSlotsForDate(dateStr, settings);
           await this.ensureRecurringSlotsForDate(dateStr, settings);
           preparedDates.add(dateStr);
         }
